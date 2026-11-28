@@ -40,6 +40,7 @@ travels along the room graph instead.
 - The smite of the hero in god mode sings a hallelujah on every press,
   whether there is anything in the room to smite or not. It loads with the
   level while `GOD_MODE` is on.
+- Throwing the lever of the fire room clicks, a recorded switch.
 - Every Freesound sound in use is on the credits page, whatever its
   license, as thanks; `media/readme.md` keeps the attributions next to
   the files.

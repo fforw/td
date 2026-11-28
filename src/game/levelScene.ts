@@ -100,6 +100,11 @@ const PICK_UP_SOUND = "pick-up.mp3"
 const PICK_UP_VOLUME = 0.85
 
 /**
+ * Sound of the hero throwing the lever of the fire room
+ */
+const SWITCH_SOUND = "switch-click.mp3"
+
+/**
  * How many pick-up sounds play at once at most, and seconds at least between their starts, so a hero sweeping up a pile
  * hears a quick run of notes instead of one loud chord
  */
@@ -573,6 +578,7 @@ export default class LevelScene
             void loadEffect(SMITE_SOUND)
         }
         void loadEffect(PICK_UP_SOUND)
+        void loadEffect(SWITCH_SOUND)
         loadFightSounds()
         loadGearSounds()
 
@@ -1116,6 +1122,7 @@ export default class LevelScene
             {
                 this.hazard!.switchOff()
                 this.lever!.toggle()
+                playEffect(SWITCH_SOUND)
                 this.addFact(FIRE_OFF)
             }
             else if (this.nearStranger(this.focus!))
