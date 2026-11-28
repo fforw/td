@@ -60,6 +60,11 @@ travels along the room graph instead.
 - The hits come from Freesound and lead in with a whoosh. The blow only
   counts once the swing is done, so they start just before the blade
   lands and leave most of the whoosh out.
+- Gear (`sound/gearSounds.ts`) reuses those: a throw is a swing played
+  quicker and higher, as something small leaves the hand, and a weapon
+  coming back to the hand is the same swing backwards, so it sounds
+  like the throw undone. Balls are the fire strikes of the wizards,
+  pitched by element.
 - A hero who gets hurt says ouch (`meeple-hurt-*`), whatever hurt them.
   The hero the player steers plays a short 8-bit hit (`player-hurt`)
   instead, along with the flash of the screen, so getting hurt oneself

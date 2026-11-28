@@ -1,5 +1,5 @@
 import type { Element } from "../game/gear"
-import { loadEffect, playEffect } from "./effects"
+import { loadEffect, loadReversedEffect, playEffect, playReversedEffect } from "./effects"
 
 /**
  * Throws sound like a sword swing, but quicker and higher, as a smaller thing flies off the hand
@@ -7,6 +7,11 @@ import { loadEffect, playEffect } from "./effects"
 const THROW_SOUNDS = ["sword-miss-02.mp3", "sword-miss-05.mp3", "sword-miss-08.mp3"]
 const THROW_RATE = 1.4
 const THROW_VOLUME = 0.5
+
+/**
+ * A weapon coming back to the hand is the throw backwards, a little quieter
+ */
+const CATCH_VOLUME = 0.4
 
 /**
  * A weapon that hits a wall
@@ -50,12 +55,25 @@ export function loadGearSounds(): void
     {
         void loadEffect(name)
     }
+    for (const name of THROW_SOUNDS)
+    {
+        void loadReversedEffect(name)
+    }
 }
 
 
 export function playThrow(): void
 {
     playEffect(THROW_SOUNDS[Math.floor(Math.random() * THROW_SOUNDS.length)], spread(THROW_RATE), THROW_VOLUME)
+}
+
+
+/**
+ * Plays a weapon coming back to the hero who threw it, picked up or brought back
+ */
+export function playCatch(): void
+{
+    playReversedEffect(THROW_SOUNDS[Math.floor(Math.random() * THROW_SOUNDS.length)], spread(THROW_RATE), CATCH_VOLUME)
 }
 
 

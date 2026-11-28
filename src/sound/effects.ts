@@ -3,6 +3,7 @@ import { mixer } from "./mixer"
 const SOUNDS = import.meta.env.BASE_URL + "media/sounds/"
 
 const buffers = new Map<string, Promise<AudioBuffer | null>>()
+const reversedBuffers = new Map<string, Promise<AudioBuffer | null>>()
 
 
 /**
@@ -26,6 +27,51 @@ export function loadEffect(name: string): Promise<AudioBuffer | null>
         buffers.set(name, buffer)
     }
     return buffer
+}
+
+/**
+ * Loads a sound effect like loadEffect(), turned around to play from its end to its start
+ *
+ * @param name  file name
+ */
+export function loadReversedEffect(name: string): Promise<AudioBuffer | null>
+{
+    let buffer = reversedBuffers.get(name)
+    if (!buffer)
+    {
+        buffer = loadEffect(name).then(forward => {
+            if (!forward)
+            {
+                return null
+            }
+            const { numberOfChannels, length, sampleRate } = forward
+            const backward = new AudioBuffer({ numberOfChannels, length, sampleRate })
+            for (let channel = 0; channel < numberOfChannels; channel++)
+            {
+                backward.copyToChannel(forward.getChannelData(channel).slice().reverse(), channel)
+            }
+            return backward
+        })
+        reversedBuffers.set(name, buffer)
+    }
+    return buffer
+}
+
+/**
+ * Plays a sound effect from the sounds directory once backwards, like playEffect()
+ *
+ * @param name    file name
+ * @param rate    playback rate, which shifts pitch and length together
+ * @param volume  gain the sound plays at
+ */
+export function playReversedEffect(name: string, rate = 1, volume = 1): void
+{
+    void loadReversedEffect(name).then(buffer => {
+        if (buffer)
+        {
+            start(buffer, mixer().context.currentTime, rate, volume)
+        }
+    })
 }
 
 /**

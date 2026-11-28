@@ -80,7 +80,7 @@ import SceneStage, { ACT_TIME } from "../scene/stage"
 import { placeStranger, STRANGER_REACH, type StrangerSpot, TALK_DISTANCE } from "../scene/stranger"
 import { POTION_TIME, traderScript } from "../scene/trader"
 import ShotView from "../items/ShotView"
-import { loadGearSounds, playBallBurst, playCast, playThrow, playWallHit } from "../sound/gearSounds"
+import { loadGearSounds, playBallBurst, playCast, playCatch, playThrow, playWallHit } from "../sound/gearSounds"
 import { type Gear, GEAR_USES, type GearKind, isThrown } from "./gear"
 import Shots from "./shots"
 
@@ -1938,7 +1938,7 @@ export default class LevelScene
             {
                 if (id === this.focus)
                 {
-                    this.pickUpSound.play(PICK_UP_RATES[Math.floor(Math.random() * PICK_UP_RATES.length)], PICK_UP_VOLUME)
+                    playCatch()
                 }
                 this.onLoot(id, 0)
             }
