@@ -25,7 +25,7 @@ export const NOTICE_DISTANCE = 3 * FIGURE_SCALE
  */
 export const THREAT_RANGE = 0.9 * FIGURE_SCALE
 const THREAT_ANGLE = 0.6
-export const CHASE_TIME = 3
+export const CHASE_TIME = 6
 
 /**
  * How many seconds a monster that got hit shows it
