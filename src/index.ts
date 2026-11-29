@@ -29,7 +29,8 @@ gamepad.setTarget({
 let current: Campaign
 
 /**
- * Shows the campaign's name on the title screen. A new campaign keeps its seed in the URL, so a reload shows it again.
+ * Shows the campaign's name on the title screen. The URL always has its seed, so a reload shows it again, and the seed is
+ * at hand to find a level again.
  */
 function show(campaign: Campaign, played: boolean): void
 {
@@ -37,7 +38,7 @@ function show(campaign: Campaign, played: boolean): void
     subtitle.textContent = campaign.subtitle
     startButton.textContent = played ? "Continue" : "Start"
     document.title = "Treasure & Dread: " + campaign.subtitle
-    history.replaceState(null, "", played ? location.pathname : "?seed=" + campaign.seed)
+    history.replaceState(null, "", "?seed=" + campaign.seed)
 }
 
 function play(campaign: Campaign): void
