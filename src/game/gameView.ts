@@ -2,12 +2,10 @@ import {
     type Campaign,
     type Explorer,
     type Hero,
-    type Impression,
     type Job,
     type Journey,
     type Mission,
     overworld,
-    type PatchKind,
     type PatchNode
 } from "./campaign"
 import { campaignLevel, levelXp } from "./campaignLevel"
@@ -20,6 +18,8 @@ import {
 } from "./heroes"
 import { type Gear, isThrown } from "./gear"
 import { renderGauge } from "./gauge"
+import { type Child, el, present } from "./dom"
+import { IMPRESSION_ICONS, IMPRESSION_NAMES, jobStatus, KIND_ICONS, KIND_NAMES, kindLabel, missionResult, placeLabel } from "./campaignText"
 import CastleScene, { type Walker } from "./castleScene"
 import type { PadAction, PadInput } from "./gamepad"
 import type { PadTarget, Prompt } from "./gamepadControl"
@@ -36,37 +36,7 @@ import Portraits, { meepleSitter } from "./portraits"
 import { advanceDay, frontier, type MissionRoute, startMission } from "./missions"
 import SimWorld from "./SimWorld"
 import { exportSave, importSave, type SaveStore } from "./storage"
-import { impressionOf } from "./patchKinds"
 import { price } from "./tavern"
-
-/**
- * Placeholder icons per patch kind until the game has its own icon set
- */
-const KIND_ICONS: Record<PatchKind, string> = {
-    CASTLE: "🏰",
-    EMPTY: "🌲",
-    DUNGEON: "💀",
-    TREASURE: "💰",
-    TEMPLE: "⛩️"
-}
-
-const KIND_NAMES: Record<PatchKind, string> = {
-    CASTLE: "Castle",
-    EMPTY: "Wilderness",
-    DUNGEON: "Dungeon",
-    TREASURE: "Treasure",
-    TEMPLE: "Temple"
-}
-
-const IMPRESSION_ICONS: Record<Impression, string> = {
-    safe: "🌿",
-    dangerous: "⚠️"
-}
-
-const IMPRESSION_NAMES: Record<Impression, string> = {
-    safe: "Looked safe",
-    dangerous: "Looked dangerous"
-}
 
 /**
  * Most report lines and notices shown
@@ -85,68 +55,12 @@ const HP_CARRIED_OUT = 1
 const HERO_SPEED = 1
 
 
-type Child = Node | string | null | false
-
-function el<K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    props: Partial<HTMLElementTagNameMap[K]> = {},
-    ...children: Child[]
-): HTMLElementTagNameMap[K]
-{
-    const elem = Object.assign(document.createElement(tag), props)
-    for (const child of children)
-    {
-        if (child)
-        {
-            elem.append(child)
-        }
-    }
-    return elem
-}
-
-
-function present(children: Child[]): (Node | string)[]
-{
-    return children.filter(child => child !== null && child !== false)
-}
-
-
-/**
- * Returns what an explorer has to tell about the unknown patches on the way, for the end of a report line
- */
-function passedNote({ passed }: Mission): string
-{
-    if (!passed)
-    {
-        return ""
-    }
-    const dangerous = passed.filter(({ kind }) => impressionOf(kind) === "dangerous").length
-    return ", passing " + passed.length + " unknown " + (passed.length === 1 ? "patch" : "patches") +
-        (dangerous ? " (" + dangerous + " looked dangerous)" : "")
-}
-
-
 /**
  * Returns the walking style of a meeple, which follows from the id like the look
  */
 function gaitOf(id: number): number
 {
     return id * 0.618 % 1
-}
-
-
-/**
- * Returns what a report says an explorer found out
- */
-function missionResult(campaign: Campaign, mission: Mission): string
-{
-    const { explorer, target, failed } = mission
-    if (failed)
-    {
-        return explorer.name + " found no way to " + target + passedNote(mission)
-    }
-    const { kind, q, r } = overworld(campaign).patches[target]
-    return explorer.name + " found " + KIND_ICONS[kind] + " " + KIND_NAMES[kind] + " at " + q + "/" + r + passedNote(mission)
 }
 
 
@@ -872,7 +786,6 @@ export default class GameView implements PadTarget
             return
         }
         const { campaign, following } = this
-        const { patches } = overworld(campaign)
         const due = campaign.missions.filter(m => m.endDay <= campaign.day + 1)
         const arriving = campaign.jobs.filter(j => j.endDay === campaign.day + 1)
 
@@ -895,11 +808,7 @@ export default class GameView implements PadTarget
                 }
                 continue
             }
-            const { kind } = patches[target]
-            this.reports.unshift(
-                "Day " + campaign.day + ": " + hero.name + " got to " + KIND_ICONS[kind] + " " + KIND_NAMES[kind] +
-                " at " + target
-            )
+            this.reports.unshift("Day " + campaign.day + ": " + hero.name + " got to " + placeLabel(campaign, target))
         }
 
         for (const mission of due)
@@ -925,7 +834,7 @@ export default class GameView implements PadTarget
         const { campaign } = this
         const hero = campaign.heroes.find(h => h.id === heroId)!
         const { kind } = overworld(campaign).patches[target]
-        const place = KIND_ICONS[kind] + " " + KIND_NAMES[kind] + " at " + target
+        const place = kindLabel(kind) + " at " + target
         // only dungeons have levels so far, and it takes the 3D view to be in one
         const inLevel = kind === "DUNGEON" && !!this.castle
         if (inLevel)
@@ -960,7 +869,7 @@ export default class GameView implements PadTarget
             this.levelTarget = null
         }
         this.report(
-            hero.name + (carried ? " got carried out of " : " came out of ") + this.levelPlace(job.target) +
+            hero.name + (carried ? " got carried out of " : " came out of ") + placeLabel(campaign, job.target) +
             (robbed ? " and robbed of 🪙 " + robbed : "")
         )
         if (this.following === heroId && !job.way)
@@ -986,7 +895,7 @@ export default class GameView implements PadTarget
         fall(campaign, heroId)
         if (!fallenToCarry(campaign, target).length)
         {
-            this.report(campaign.heroes.find(h => h.id === heroId)!.name + " fell in " + this.levelPlace(target))
+            this.report(campaign.heroes.find(h => h.id === heroId)!.name + " fell in " + placeLabel(campaign, target))
         }
         this.carryFallen(target)
         this.changed()
@@ -1002,12 +911,6 @@ export default class GameView implements PadTarget
             this.campaign.jobs.find(j => j.heroId === id)!.hp = HP_CARRIED_OUT
             this.leftLevel(id, true)
         }
-    }
-
-    private levelPlace(target: string): string
-    {
-        const { kind } = overworld(this.campaign).patches[target]
-        return KIND_ICONS[kind] + " " + KIND_NAMES[kind] + " at " + target
     }
 
     private report(line: string): void
@@ -1480,7 +1383,7 @@ export default class GameView implements PadTarget
         const blocked = route !== null && !route.reachable
         return el("section", { className: "mission" },
             this.renderDialogClose(),
-            el("h3", {}, KIND_ICONS[kind] + " " + KIND_NAMES[kind] + " at " + key),
+            el("h3", {}, kindLabel(kind) + " at " + key),
             el("p", { className: "hint" }, blocked
                 ? "🚧 No known way there. Heroes only travel over discovered land, so explorers have to find one first."
                 : "Who should go there?"
@@ -1493,7 +1396,7 @@ export default class GameView implements PadTarget
                     el("span", { className: "name" }, hero.name + " · " + classes.join(", ")),
                     el("span", { className: "stats" },
                         "hp " + stats.hp + " · mp " + stats.mp + " · str " + stats.str + " · dex " + stats.dex +
-                        (away ? " · " + this.jobStatus(away) : "")
+                        (away ? " · " + jobStatus(campaign, away) : "")
                     ),
                     el("input", {
                         type: "radio",
@@ -1550,17 +1453,6 @@ export default class GameView implements PadTarget
     private renderMarkerHead(who: Pick<Explorer | Hero, "id" | "name">): HTMLElement
     {
         return this.renderHead(who, (this.campaign.seed ^ who.id) & 1 ? "head left" : "head")
-    }
-
-    private jobStatus(job: Job): string
-    {
-        const days = job.endDay - this.campaign.day
-        const carried = job.gold ? ", carries 🪙 " + job.gold : ""
-        if (job.inside)
-        {
-            return (hasFallen(job) ? "lies fallen inside" : "is inside") + carried
-        }
-        return (hasArrived(this.campaign, job) ? "waits to enter" : (job.returning ? "home in " : "gets there in ") + days + "d") + carried
     }
 
     /**
@@ -1627,7 +1519,7 @@ export default class GameView implements PadTarget
             ...campaign.jobs.map(job => {
                 const hero = campaign.heroes.find(h => h.id === job.heroId)!
                 return this.renderTarget(
-                    "🛡️ " + hero.name + " → " + (job.returning ? campaign.castleName : job.target) + ", " + this.jobStatus(job),
+                    "🛡️ " + hero.name + " → " + (job.returning ? campaign.castleName : job.target) + ", " + jobStatus(campaign, job),
                     job.heroId,
                     !!job.way || !!job.inside,
                     hero
@@ -1660,7 +1552,7 @@ export default class GameView implements PadTarget
         }
         const { name } = campaign.heroes.find(h => h.id === job.heroId)!
         const { kind } = overworld(campaign).patches[job.target]
-        const place = KIND_ICONS[kind] + " " + KIND_NAMES[kind]
+        const place = kindLabel(kind)
         const spent = job.inside && this.levelTarget === job.target && this.level?.spent()
         return hasArrived(campaign, job)
             ? el("div", { className: "notice followed" },
@@ -1669,7 +1561,7 @@ export default class GameView implements PadTarget
                 ...this.renderOrders(job)
             )
             : el("div", { className: "notice followed" },
-                "🛡️ " + name + " → " + (job.returning ? "🏰 " + campaign.castleName : place) + ", " + this.jobStatus(job)
+                "🛡️ " + name + " → " + (job.returning ? "🏰 " + campaign.castleName : place) + ", " + jobStatus(campaign, job)
             )
     }
 
@@ -1686,7 +1578,7 @@ export default class GameView implements PadTarget
                 const { name } = campaign.heroes.find(h => h.id === job.heroId)!
                 const where = hasFallen(job) ? " lies fallen in "
                     : job.inside ? this.level?.inFight(job.heroId) ? " is fighting in " : " is in " : " is at "
-                const text = "🛡️ " + name + where + KIND_ICONS[kind] + " " + KIND_NAMES[kind]
+                const text = "🛡️ " + name + where + kindLabel(kind)
                 return el("div", { className: "notice" },
                     text,
                     ...castle && (job.way || job.inside)
