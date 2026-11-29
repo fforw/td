@@ -402,8 +402,8 @@ export interface LevelMapState
     exits: readonly LevelExit[]
     /** rooms with visited floor that the hero can jump to, at the visited face closest to their middle */
     rooms: { face: number, x: number, z: number }[]
-    /** the hero the view is with, null without one */
-    hero: { x: number, z: number, facing: number } | null
+    /** the hero the view is with, with the global face they stand on, null without one */
+    hero: { x: number, z: number, facing: number, face: number } | null
     /** a hero bought the map, which shows all the floor, and where there is something to find */
     charted: boolean
     /** TEMP god mode: everything is shown, with what it is */
@@ -1779,7 +1779,9 @@ export default class LevelScene
             chests: chests.chests.map(({ face, x, z, openedAt }) => ({ face, x, z, opened: openedAt !== null })),
             exits: this.exits,
             rooms: hero ? this.jumpTargets(hero) : [],
-            hero: hero ? { x: hero.meeple.position.x, z: hero.meeple.position.z, facing: hero.meeple.facing } : null,
+            hero: hero
+                ? { x: hero.meeple.position.x, z: hero.meeple.position.z, facing: hero.meeple.facing, face: hero.face }
+                : null,
             charted: this.facts.has(CHARTED),
             revealed: this.revealed,
             stranger: stranger && (this.facts.has(MET_STRANGER) || this.revealed) ? { x: stranger.position.x, z: stranger.position.z } : null

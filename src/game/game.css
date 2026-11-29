@@ -456,6 +456,18 @@
     height: 100%;
 }
 
+#game .map-sheet .where
+{
+    position: absolute;
+    left: 50%;
+    bottom: 0.4rem;
+    translate: -50% 0;
+    color: #3f2a14;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    user-select: text;
+}
+
 #game .markers,
 #game .extras
 {
