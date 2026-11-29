@@ -530,9 +530,16 @@
     padding-inline: 17rem;
 }
 
+/* no stacking context of its own, so the panel can go over the missions while the map stays under them */
+#game .popup.god:has(.god-panel)
+{
+    z-index: auto;
+}
+
 #game .god-panel
 {
     position: absolute;
+    z-index: 4;
     top: 50%;
     left: 1rem;
     translate: 0 -50%;
