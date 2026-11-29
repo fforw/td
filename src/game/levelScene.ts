@@ -34,7 +34,7 @@ import ConstructPack from "../monster/constructs"
 import EyeCrowd from "../monster/EyeCrowd"
 import EyePack from "../monster/eyes"
 import CuboidPack, { BIG_CUBOID, mostCuboids } from "../monster/cuboids"
-import Monsters, { HERO_RADIUS, type MonsterFloor, type Prey } from "../monster/monsters"
+import Monsters, { HERO_RADIUS, type Monster, type MonsterFloor, type MonsterKind, NOTICE_DISTANCE, type Prey } from "../monster/monsters"
 import { BOUNCE, fadeShove } from "../monster/shove"
 import SoldierCrowd from "../monster/SoldierCrowd"
 import SoldierPack from "../monster/soldiers"
@@ -72,6 +72,7 @@ import type { PadAction, PadInput } from "./gamepad"
 import HeroControl, { type HeroOrders, NO_ORDERS, SPRINT_SPEED } from "./heroControl"
 import KeySteer, { type KeyInput } from "./keySteer"
 import Exploration, { inUnexplored, jumpTargets } from "./exploration"
+import { nearestOfKind, safeFaceNear } from "./godFind"
 import { placeFixtures } from "./levelFixtures"
 import { randomLook } from "../meeple/look"
 import { placeShot, type Shot, SHOTS } from "../scene/sceneCamera"
@@ -92,6 +93,22 @@ const DEG2RAD_FACTOR = TAU / 360;
  */
 export const GOD_MODE = 1
 const SMITE_SOUND = "hallelujah-mono.mp3"
+
+/**
+ * TEMP god mode: how far a hero put near a monster stays from every monster that can see them, with room for the
+ * monsters to wander before they notice
+ */
+const SAFE_DISTANCE = 1.5 * NOTICE_DISTANCE
+
+/**
+ * TEMP god mode: how looking for a monster went, see LevelScene.godFind()
+ *
+ * - found: the hero is near one now
+ * - none: there is no monster of the kind in the level
+ * - unsafe: there is no face near it where the monsters can't get at the hero
+ * - busy: the hero can't go, as they are in a fight, have fallen or the level isn't there yet
+ */
+export type GodFind = "found" | "none" | "unsafe" | "busy"
 
 /**
  * Sound of a coin getting to the hero, and the gain it plays at
@@ -1810,7 +1827,76 @@ export default class LevelScene
         {
             return false
         }
-        const [x, z] = faceCenter(this.meshes.world, face)
+        this.putHero(hero, face)
+        return true
+    }
+
+    /**
+     * TEMP god mode: puts the hero the view is with near the monster of a kind closest to them, onto the face with the
+     * fewest steps from it where no monster close enough to notice them can see them, out of a fight only
+     */
+    godFind(kind: MonsterKind): GodFind
+    {
+        const hero = this.focus !== null ? this.shown.get(this.focus) : undefined
+        const { meshes, monsters, level } = this
+        if (!hero || hero.hp === 0 || !meshes || !monsters || this.inFight(this.focus!))
+        {
+            return "busy"
+        }
+        const all = monsters.packs.flatMap(({ members }) => members as Monster[])
+        const { x, z } = hero.meeple.position
+        const target = nearestOfKind(all, kind, x, z)
+        if (!target)
+        {
+            return "none"
+        }
+        const { world } = meshes
+        const walls = this.floorWalls!
+        // the fire may be on
+        const hot = new Set(this.fireRoom ? level!.rooms[this.fireRoom.room] : [])
+        const face = safeFaceNear(
+            target.face,
+            face => {
+                const [fx, fz] = faceCenter(world, face)
+                const next: number[] = []
+                for (let h = face * 4; h < face * 4 + 4; h++)
+                {
+                    const twin = world.twin(h)
+                    if (twin >= 0 && this.floorSet.has(twin >> 2))
+                    {
+                        const [nx, nz] = faceCenter(world, twin >> 2)
+                        if (seesAcross(walls, fx, fz, nx, nz))
+                        {
+                            next.push(twin >> 2)
+                        }
+                    }
+                }
+                return next
+            },
+            face => {
+                if (hot.has(face))
+                {
+                    return false
+                }
+                const [fx, fz] = faceCenter(world, face)
+                return all.every(monster => Math.hypot(monster.x - fx, monster.z - fz) >= SAFE_DISTANCE
+                    || !seesAcross(walls, monster.x, monster.z, fx, fz))
+            }
+        )
+        if (face === null)
+        {
+            return "unsafe"
+        }
+        this.putHero(hero, face)
+        return "found"
+    }
+
+    /**
+     * Puts the hero the view is with right onto the middle of a face
+     */
+    private putHero(hero: ShownHero, face: number): void
+    {
+        const [x, z] = faceCenter(this.meshes!.world, face)
         hero.face = face
         hero.steered = false
         hero.meeple.position.set(x, 0, z)
@@ -1819,7 +1905,6 @@ export default class LevelScene
         hero.prey.z = z
         this.unplaced = true
         this.onMoved(this.focus!, face)
-        return true
     }
 
     private updateMonsters(time: number, delta: number): void

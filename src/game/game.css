@@ -456,18 +456,6 @@
     height: 100%;
 }
 
-#game .map-sheet .where
-{
-    position: absolute;
-    left: 50%;
-    bottom: 0.4rem;
-    translate: -50% 0;
-    color: #3f2a14;
-    font-size: 0.75rem;
-    white-space: nowrap;
-    user-select: text;
-}
-
 #game .markers,
 #game .extras
 {
@@ -536,16 +524,83 @@
     filter: drop-shadow(0 1px 1px #0008);
 }
 
-/* TEMP god mode: shows the whole map of a level */
-#game .reveal
+/* TEMP god mode: the controls for the level left of its map, with as much room on the right so the map stays centered */
+#game .popup.god
+{
+    padding-inline: 17rem;
+}
+
+#game .god-panel
 {
     position: absolute;
-    top: 1.5rem;
-    right: 4.5rem;
-    padding: 0.2rem 0.5rem;
-    background: rgba(236, 220, 182, 0.9);
+    top: 50%;
+    left: 1rem;
+    translate: 0 -50%;
+    box-sizing: border-box;
+    width: 15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.75rem;
+    border: 2px solid #3f2a14;
+    border-radius: 0.4rem;
+    background: rgba(236, 220, 182, 0.95);
     color: #3f2a14;
     font-size: 0.9rem;
+    box-shadow: 0 2px 6px #000a;
+}
+
+#game .god-panel h3
+{
+    margin: 0;
+}
+
+#game .god-panel button,
+#game .god-panel select
+{
+    border: 1px solid #3f2a14;
+    background: #fff4d8;
+}
+
+#game .god-where
+{
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+#game .god-where code
+{
+    flex: 1;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+#game .god-find
+{
+    display: flex;
+    gap: 0.5rem;
+}
+
+#game .god-find select
+{
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    color: #2a1d14;
+}
+
+#game .god-status
+{
+    margin: 0;
+    color: #8b1a1a;
+}
+
+#game .god-status:empty
+{
+    display: none;
 }
 
 /* known rooms on the map of a level, to jump to */

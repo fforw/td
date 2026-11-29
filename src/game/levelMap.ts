@@ -63,8 +63,6 @@ export default class LevelMap
 
     private readonly canvas = document.createElement("canvas")
     private readonly markers = document.createElement("div")
-    /** the seed of the level and where the hero is, to find a place again in a bug report or on the test pages */
-    private readonly where = document.createElement("div")
 
     private assets: Promise<[MapAtlas, HTMLCanvasElement]> | null = null
 
@@ -74,13 +72,12 @@ export default class LevelMap
     /**
      * @param seed  seed of the level, for the wobble and the stains
      */
-    constructor(private readonly seed: number)
+    constructor(readonly seed: number)
     {
         this.element.className = "map-sheet level-map"
         this.markers.className = "markers"
         this.extras.className = "extras"
-        this.where.className = "where"
-        this.element.append(this.canvas, this.markers, this.extras, this.where)
+        this.element.append(this.canvas, this.markers, this.extras)
     }
 
     /**
@@ -203,8 +200,6 @@ export default class LevelMap
             elements.push(place(arrow, hero.x, hero.z))
         }
         this.markers.replaceChildren(...elements)
-        this.where.textContent = "level " + this.seed
-            + (hero ? `, face ${hero.face}, x ${hero.x.toFixed(3)}, z ${hero.z.toFixed(3)}` : "")
 
         const update = ++this.updates
         this.assets ??= Promise.all([loadMapAtlas(), loadMapPaper()])

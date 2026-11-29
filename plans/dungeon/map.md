@@ -26,6 +26,22 @@
   (`jumpTargets()`). A jump checks again that there is no fight. It costs
   nothing.
 
+## God mode
+
+- In god mode a panel left of the map holds the controls for testing,
+  with as much room kept on the right so the map stays centered. It is
+  temporary, like the rest of god mode.
+- Reveal shows the whole level with what is where, and makes every room
+  a jump target.
+- It shows the campaign seed, the level seed and the face and position
+  of the hero, with a button to copy them, to find a place again in a
+  bug report or on the test pages.
+- Find puts the hero near the closest monster of a kind picked from all
+  kinds there are (`godFind()`): onto the face with the fewest steps
+  from the monster where no monster can see them from close enough to
+  notice them soon, outside of the fire room. Without a monster of the
+  kind in the level, it says so instead.
+
 ## Saving
 
 - `Campaign.explored` keeps the visited faces per level as base64 bits

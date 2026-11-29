@@ -96,6 +96,21 @@ export const LIMITED_GROUPS: readonly SpawnGroup[] = [
     { name: "soldier", weight: 8, members: [{ species: "soldier", kind: SOLDIER, min: 1, max: 1 }] }
 ]
 
+/**
+ * Every kind of monster the groups have, by name, for picking one
+ */
+export const MONSTER_TYPES: readonly { name: string, kind: SpeciesKinds[Species] }[] = [
+    { name: "big cuboid", kind: BIG_CUBOID },
+    { name: "small cuboid", kind: SMALL_CUBOID },
+    { name: "flying eye", kind: FLYING_EYE },
+    { name: "construct", kind: CONSTRUCT },
+    { name: "brute", kind: BRUTE },
+    { name: "soldier", kind: SOLDIER },
+    { name: "blue wizard", kind: BLUE_WIZARD },
+    { name: "red wizard", kind: RED_WIZARD },
+    { name: "purple wizard", kind: PURPLE_WIZARD }
+]
+
 
 /**
  * Decides which rooms of a level get monsters and which, for the whole level at once. The same level and seed give the same
