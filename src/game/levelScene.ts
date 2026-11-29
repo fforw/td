@@ -306,10 +306,10 @@ export interface LevelHero extends Pick<Meeple, "item" | "leftItem">
 }
 
 /**
- * What a level needs to know beyond itself, for its scenes: the gold the heroes carry, and what the player knows of the
- * glyph language
+ * What a level is part of: it gets told what happens to the heroes inside, and tells what the level can't know itself,
+ * like the gold the heroes carry and what the player knows of the glyph language
  */
-export interface LevelOutside
+export interface LevelEnvironment
 {
     /** a hero got to a face */
     moved(id: number, face: number): void
@@ -534,13 +534,13 @@ export default class LevelScene
      * @param seed      seed of the level
      * @param opened    what happened to the chests of the level before, gets changed along with them
      * @param explored  where heroes have been before, see Exploration.encode()
-     * @param outside   what happens to the heroes, the gold they carry and what the player knows
+     * @param environment what happens to the heroes, the gold they carry and what the player knows
      */
     constructor(
         seed: number,
         private readonly opened: OpenedChests,
         private readonly explored: string | undefined,
-        private readonly outside: LevelOutside
+        private readonly environment: LevelEnvironment
     )
     {
         if (GOD_MODE)
@@ -736,7 +736,7 @@ export default class LevelScene
         const plan = planSpawns({ rooms, closed, limited: new Set(this.fireRoom ? [this.fireRoom.room] : []) }, new Prando(seed))
         // the plan is the same for the seed, and those on known floor get left out of it
         const spawns = inUnexplored(plan.flatMap(({ spawns }) => spawns), this.exploration!)
-        const horde = new LevelMonsters(meshes, spawns, this.solidWalls!, this.floorWalls!, solid, this.hazardFire, this.outside.monsterSkill)
+        const horde = new LevelMonsters(meshes, spawns, this.solidWalls!, this.floorWalls!, solid, this.hazardFire, this.environment.monsterSkill)
         this.scene.add(...horde.groups)
         this.horde = horde
     }
@@ -779,7 +779,7 @@ export default class LevelScene
                 // what they didn't pick up stays behind
                 for (const [kind, count] of this.shots?.lose(id) ?? [])
                 {
-                    this.outside.loseGear(id, kind, count)
+                    this.environment.loseGear(id, kind, count)
                 }
             }
         }
@@ -903,7 +903,7 @@ export default class LevelScene
             return
         }
         hero.currentGear = index
-        this.outside.pickGear(this.focus!, index)
+        this.environment.pickGear(this.focus!, index)
     }
 
     /**
@@ -962,12 +962,12 @@ export default class LevelScene
         }
         if (piece.kind === "scroll")
         {
-            this.outside.spendGear(id, hero.currentGear)
+            this.environment.spendGear(id, hero.currentGear)
         }
         else if (isThrown(piece.kind))
         {
             // the count of what's in hand changed
-            this.outside.looted(id, 0)
+            this.environment.looted(id, 0)
         }
     }
 
@@ -1012,7 +1012,7 @@ export default class LevelScene
             if (chest)
             {
                 this.chests!.open(chest, performance.now() / 1000)
-                this.outside.looted(this.focus!, 0)
+                this.environment.looted(this.focus!, 0)
             }
             else if (this.nearSwitch(this.focus!))
             {
@@ -1027,7 +1027,7 @@ export default class LevelScene
             }
             else if (this.nearExit(this.focus!))
             {
-                this.outside.left(this.focus!)
+                this.environment.left(this.focus!)
             }
         }
     }
@@ -1069,13 +1069,13 @@ export default class LevelScene
         hero.strikeAt = null
         meeple.facing = Math.atan2(stranger.position.x - spot.x, stranger.position.z - spot.z)
         stranger.facing = Math.atan2(spot.x - stranger.position.x, spot.z - stranger.position.z)
-        this.outside.moved(id, hero.face)
+        this.environment.moved(id, hero.face)
 
         const world: SceneWorld = {
-            gold: () => this.outside.gold(id),
-            pay: gold => this.outside.pay(id, gold),
-            knows: concept => this.outside.knows(concept),
-            learn: concept => this.outside.learn(concept),
+            gold: () => this.environment.gold(id),
+            pay: gold => this.environment.pay(id, gold),
+            knows: concept => this.environment.knows(concept),
+            learn: concept => this.environment.learn(concept),
             use: ware => this.use(id, hero, ware),
             fact: name => this.facts.has(name),
             setFact: name => this.addFact(name)
@@ -1085,7 +1085,7 @@ export default class LevelScene
         this.controls.enabled = false
         // for the first bubble to be in the right place
         this.placeSceneCamera(meeple.position, stranger.position, script.left, stage.shot)
-        this.outside.sceneChanged()
+        this.environment.sceneChanged()
     }
 
     /**
@@ -1170,7 +1170,7 @@ export default class LevelScene
         if (!this.facts.has(fact))
         {
             this.facts.add(fact)
-            this.outside.factsChanged([...this.facts])
+            this.environment.factsChanged([...this.facts])
         }
     }
 
@@ -1185,7 +1185,7 @@ export default class LevelScene
             this.controls.enabled = true
             this.unplaced = true
         }
-        this.outside.sceneChanged()
+        this.environment.sceneChanged()
     }
 
     /**
@@ -1230,7 +1230,7 @@ export default class LevelScene
         if (ware === "healing")
         {
             hero.hp = hero.maxHp
-            this.outside.hpChanged(id, hero.hp)
+            this.environment.hpChanged(id, hero.hp)
         }
         else if (ware === "speed")
         {
@@ -1379,11 +1379,11 @@ export default class LevelScene
         {
             hero.steered = false
             meeple.walking = false
-            this.outside.moved(id, hero.face)
+            this.environment.moved(id, hero.face)
         }
         else if (otherFace)
         {
-            this.outside.moved(id, hero.face)
+            this.environment.moved(id, hero.face)
         }
     }
 
@@ -1564,7 +1564,7 @@ export default class LevelScene
         if (atExit !== this.atExit)
         {
             this.atExit = atExit
-            this.outside.exitNearChanged()
+            this.environment.exitNearChanged()
         }
     }
 
@@ -1585,7 +1585,7 @@ export default class LevelScene
         }
         if (changed)
         {
-            this.outside.explored(this.exploration!.encode())
+            this.environment.explored(this.exploration!.encode())
             this.findRooms()
         }
     }
@@ -1601,7 +1601,7 @@ export default class LevelScene
             if (!this.roomsFound[room] && faces.some(face => exploration.has(face)))
             {
                 this.roomsFound[room] = true
-                this.outside.achieve("room")
+                this.environment.achieve("room")
             }
         })
     }
@@ -1783,7 +1783,7 @@ export default class LevelScene
         hero.prey.x = x
         hero.prey.z = z
         this.unplaced = true
-        this.outside.moved(this.focus!, face)
+        this.environment.moved(this.focus!, face)
     }
 
     private updateMonsters(time: number, delta: number): void
@@ -1820,7 +1820,7 @@ export default class LevelScene
             const dx = prey.x - position.x, dz = prey.z - position.z
             if ((dx !== 0 || dz !== 0) && this.moveHero(hero, dx, dz) && !hero.steered)
             {
-                this.outside.moved(id, hero.face)
+                this.environment.moved(id, hero.face)
             }
             prey.x = position.x
             prey.z = position.z
@@ -1848,7 +1848,7 @@ export default class LevelScene
         const deaths = horde.show(time, delta)
         for (let i = 0; i < deaths; i++)
         {
-            this.outside.achieve("kill")
+            this.environment.achieve("kill")
         }
     }
 
@@ -1889,7 +1889,7 @@ export default class LevelScene
                 {
                     playCatch()
                 }
-                this.outside.looted(id, 0)
+                this.environment.looted(id, 0)
             }
         }
         shotView!.update(shots, performance.now() / 1000)
@@ -1917,7 +1917,7 @@ export default class LevelScene
             const coins = taken.filter(({ potion, gear }) => !potion && !gear).length
             if (coins > 0)
             {
-                this.outside.looted(id, coins * COIN_VALUE)
+                this.environment.looted(id, coins * COIN_VALUE)
             }
             // drunk at once like a bought one, which tells what it is
             for (const { potion, gear } of taken)
@@ -1925,11 +1925,11 @@ export default class LevelScene
                 if (potion)
                 {
                     this.use(id, hero, potion)
-                    this.outside.learn(potion)
+                    this.environment.learn(potion)
                 }
                 if (gear)
                 {
-                    this.outside.findGear(id, gear)
+                    this.environment.findGear(id, gear)
                 }
             }
         }
@@ -1959,11 +1959,11 @@ export default class LevelScene
             meeple.walking = false
             meeple.ready = meeple.leftReady = false
             hero.strikeAt = null
-            this.outside.fell(id)
+            this.environment.fell(id)
         }
         else
         {
-            this.outside.hpChanged(id, hero.hp)
+            this.environment.hpChanged(id, hero.hp)
         }
     }
 
