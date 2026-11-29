@@ -9,15 +9,15 @@ import {
     type PatchNode
 } from "./campaign"
 import { campaignLevel } from "./campaignLevel"
-import { attemptSeed, levelSeed } from "../map/generateDungeon"
 import { heldItems } from "../meeple/character"
+import { attemptSeed, levelSeed } from "../map/generateDungeon"
 import {
     carryOut, currentGear, enterJob, enterLevel, fall, fallenToCarry, leaveLevel, returnHome, startJob
 } from "./heroes"
-import { type Gear, isThrown } from "./gear"
 import { type MissionActions, renderExplorers, renderHeroes, renderMarker, renderOptions } from "./dialogs"
 import GodPanel from "./godPanel"
 import Hud from "./hud"
+import { keyHints, padPrompts, type PromptView } from "./padPrompts"
 import { el } from "./dom"
 import { kindLabel, missionResult, placeLabel } from "./campaignText"
 import CastleScene, { type Walker } from "./castleScene"
@@ -26,7 +26,7 @@ import type { PadTarget, Prompt } from "./gamepadControl"
 import { dayMarks } from "./journey"
 import { createLevelEnvironment } from "./levelEnvironment"
 import LevelMap from "./levelMap"
-import { KEY_HINTS, keyAction, keySlot } from "./keySteer"
+import { keyAction, keySlot } from "./keySteer"
 import LevelScene, { GOD_MODE, type LevelHero, type LevelMapState } from "./levelScene"
 import SceneBox from "../scene/SceneBox"
 import { mapContent, type MissionMarker } from "./mapContent"
@@ -54,15 +54,6 @@ const HERO_SPEED = 1
 function gaitOf(id: number): number
 {
     return id * 0.618 % 1
-}
-
-
-/**
- * Returns what using a piece of gear is called
- */
-function useLabel({ kind }: Gear): string
-{
-    return isThrown(kind) ? "Throw" : "Cast"
 }
 
 
@@ -278,89 +269,44 @@ export default class GameView implements PadTarget
 
     prompts(): Prompt[]
     {
-        const { dialog, popup, optionsPopup, following, castle } = this
-        if (this.canSteer())
-        {
-            return [...this.steerPrompts(), { glyph: "menu", label: "Options" }]
-        }
-        if (this.inScene() && dialog.hidden && optionsPopup.hidden)
-        {
-            const kind = this.level!.playingScene!.beat?.kind
-            return [
-                ...(kind === "choice" || kind === "trade" ? [{ glyph: "move", label: "Choose" } as const] : []),
-                ...(kind === "choice" || kind === "say" || kind === "show"
-                    ? [{ glyph: "confirm", label: kind === "choice" ? "Select" : "Go on" } as const]
-                    : []),
-                ...(kind === "trade" ? [{ glyph: "confirm", label: "Buy" } as const, { glyph: "back", label: "Leave" } as const] : []),
-                { glyph: "menu", label: "Options" }
-            ]
-        }
-        const prompts: Prompt[] = [{ glyph: "move", label: "Move" }, { glyph: "confirm", label: "Select" }]
-        if (!dialog.hidden || !optionsPopup.hidden)
-        {
-            return [...prompts, { glyph: "back", label: "Back" }]
-        }
-        if (!this.levelMapPopup.hidden)
-        {
-            return [
-                { glyph: "move", label: "Move" },
-                { glyph: "confirm", label: "Go there" },
-                { glyph: "back", label: "Close map" },
-                { glyph: "menu", label: "Options" }
-            ]
-        }
-        if (!popup.hidden)
-        {
-            prompts.push({ glyph: "back", label: "Close map" })
-        }
-        else
-        {
-            if (following !== null)
-            {
-                prompts.push({ glyph: "back", label: "To the castle" })
-            }
-            prompts.push({ glyph: "map", label: "Map" })
-        }
-        if (following === null && !this.inFight())
-        {
-            prompts.push({ glyph: "endDay", label: "End day" })
-        }
-        prompts.push({ glyph: "menu", label: "Options" })
-        if (popup.hidden && castle)
-        {
-            prompts.push(
-                { glyph: "look", label: "Look" },
-                { glyph: "zoomOut", label: "Out" },
-                { glyph: "zoomIn", label: "In" }
-            )
-        }
-        return prompts
+        return padPrompts(this.promptView())
     }
 
     /**
-     * Returns what to show for steering the hero the view is with, which depends on what they carry
+     * Returns what the game shows, as far as the controls go
      */
-    private steerPrompts(): Prompt[]
+    private promptView(): PromptView
     {
-        const { following } = this
-        const hero = this.heroById(following!)
-        const { item, leftItem } = heldItems(hero.character)
-        const { gear } = hero
-        return [
-            { glyph: "run", label: "Move" },
-            { glyph: "look", label: "Aim" },
-            { glyph: "dash", label: "Dash" },
-            ...(item ? [{ glyph: "attack", label: "Attack" } as const] : []),
-            ...(leftItem ? [{ glyph: "block", label: "Block" } as const] : []),
-            ...(gear.length > 0 ? [{ glyph: "use", label: useLabel(gear[currentGear(hero)]) } as const] : []),
-            ...(gear.length > 1 ? [{ glyph: "pick", label: "Gear" } as const] : []),
-            ...(this.level?.nearChest(following!) ? [{ glyph: "confirm", label: "Open" } as const] : []),
-            ...(this.level?.nearSwitch(following!) ? [{ glyph: "confirm", label: "Switch off" } as const] : []),
-            ...(this.level?.nearStranger(following!) ? [{ glyph: "confirm", label: "Talk" } as const] : []),
-            ...(this.level?.nearExit(following!) ? [{ glyph: "confirm", label: "Leave" } as const] : []),
-            { glyph: "endDay", label: "Light" },
-            ...(!this.inFight() ? [{ glyph: "map", label: "Map" } as const] : [])
-        ]
+        const { dialog, popup, optionsPopup, following, level } = this
+        const fighting = this.inFight()
+        if (this.canSteer())
+        {
+            const id = following!
+            return {
+                kind: "steer",
+                hero: this.heroById(id),
+                near: {
+                    chest: !!level?.nearChest(id),
+                    switch: !!level?.nearSwitch(id),
+                    stranger: !!level?.nearStranger(id),
+                    exit: !!level?.nearExit(id)
+                },
+                fighting
+            }
+        }
+        if (this.inScene() && dialog.hidden && optionsPopup.hidden)
+        {
+            return { kind: "scene", beat: level!.playingScene!.beat?.kind }
+        }
+        if (!dialog.hidden || !optionsPopup.hidden)
+        {
+            return { kind: "dialog" }
+        }
+        if (!this.levelMapPopup.hidden)
+        {
+            return { kind: "levelMap" }
+        }
+        return { kind: popup.hidden ? "view" : "map", following: following !== null, fighting, has3d: !!this.castle }
     }
 
     act(action: Exclude<PadAction, "confirm">): void
@@ -502,30 +448,15 @@ export default class GameView implements PadTarget
      */
     private updateKeyHints(): void
     {
-        const { keyHints, campaign, following } = this
         const shown = !this.padMode && this.canSteer()
-        keyHints.hidden = !shown
+        this.keyHints.hidden = !shown
         this.root.classList.toggle("key-steered", shown)
         if (!shown)
         {
             return
         }
-        const hero = this.heroById(following!)
-        const { item, leftItem } = heldItems(hero.character)
-        const { gear } = hero
-        const hints: [string, string][] = [
-            [KEY_HINTS.move, "Move"],
-            [KEY_HINTS.aim, "Aim"],
-            [KEY_HINTS.dash, "Dash"],
-            ...(item ? [[KEY_HINTS.attack, "Attack"] as [string, string]] : []),
-            ...(leftItem ? [[KEY_HINTS.block, "Block"] as [string, string]] : []),
-            ...(gear.length > 0 ? [[KEY_HINTS.use, useLabel(gear[currentGear(hero)])] as [string, string]] : []),
-            ...(gear.length > 1 ? [[KEY_HINTS.pick, "Gear"] as [string, string]] : []),
-            [KEY_HINTS.confirm, "Open / Leave / Talk"],
-            [KEY_HINTS.light, "Light"],
-            [KEY_HINTS.map, "Map"]
-        ]
-        keyHints.replaceChildren(...hints.map(([key, label]) => el("span", {}, el("kbd", {}, key), label)))
+        const hints = keyHints(this.heroById(this.following!))
+        this.keyHints.replaceChildren(...hints.map(([key, label]) => el("span", {}, el("kbd", {}, key), label)))
     }
 
     /**
