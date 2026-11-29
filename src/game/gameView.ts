@@ -13,12 +13,13 @@ import { attemptSeed, levelSeed } from "../map/generateDungeon"
 import { heldItems } from "../meeple/character"
 import { MONSTER_TYPES } from "../monster/spawns"
 import {
-    carryOut, currentGear, enterJob, enterLevel, fall, fallenToCarry, isAway, jobDays, leaveLevel, returnHome, startJob
+    carryOut, currentGear, enterJob, enterLevel, fall, fallenToCarry, leaveLevel, returnHome, startJob
 } from "./heroes"
 import { type Gear, isThrown } from "./gear"
+import { type MissionActions, renderExplorers, renderHeroes, renderMarker, renderOptions } from "./dialogs"
 import Hud from "./hud"
 import { el, present } from "./dom"
-import { IMPRESSION_ICONS, IMPRESSION_NAMES, jobStatus, KIND_ICONS, KIND_NAMES, kindLabel, missionResult, placeLabel } from "./campaignText"
+import { kindLabel, missionResult, placeLabel } from "./campaignText"
 import CastleScene, { type Walker } from "./castleScene"
 import type { PadAction, PadInput } from "./gamepad"
 import type { PadTarget, Prompt } from "./gamepadControl"
@@ -28,14 +29,13 @@ import LevelMap from "./levelMap"
 import { KEY_HINTS, keyAction, keySlot } from "./keySteer"
 import LevelScene, { GOD_MODE, type LevelHero, type LevelMapState } from "./levelScene"
 import SceneBox from "../scene/SceneBox"
-import { type ExploreTarget, mapContent, type MapMarker, type MissionMarker } from "./mapContent"
+import { mapContent, type MissionMarker } from "./mapContent"
 import MapSheet from "./mapSheet"
 import { loadOptions, saveOptions } from "./options"
-import Portraits, { headImage, meepleSitter, portraitImage } from "./portraits"
+import Portraits, { meepleSitter } from "./portraits"
 import { advanceDay, frontier, type MissionRoute, startMission } from "./missions"
 import SimWorld from "./SimWorld"
 import type { SaveStore } from "./storage"
-import { price } from "./tavern"
 
 /**
  * Hit points of a hero outside after getting carried out of a level
@@ -116,6 +116,17 @@ export default class GameView implements PadTarget
         sendHome: job => this.sendHome(job),
         render: () => this.render()
     })
+    /** what the dialogs to start a mission do */
+    private readonly missionActions: MissionActions = {
+        openDialog: marker => this.openDialog(marker),
+        closeDialog: () => this.closeDialog(),
+        hire: explorer => this.hire(explorer),
+        pickHero: id => {
+            this.pickedHero = id
+            this.render()
+        },
+        sendHero: route => this.sendHero(route)
+    }
     private readonly popup = el("div", { className: "popup", hidden: true })
     private readonly levelMapPopup = el("div", { className: GOD_MODE ? "popup god" : "popup", hidden: true })
     /** TEMP god mode: the controls left of the map of a level */
@@ -1184,17 +1195,23 @@ export default class GameView implements PadTarget
                     onclick: () => this.closeMap()
                 }, "✕")
             )
-            this.sheet.update(mapContent(campaign), marker => this.renderMarker(marker), target => this.openDialog(target))
+            this.sheet.update(
+                mapContent(campaign),
+                marker => renderMarker(campaign, this.portraits, marker, this.missionActions),
+                target => this.openDialog(target)
+            )
         }
-        if (!this.dialog.hidden && this.selected)
+        const { selected, portraits, missionActions } = this
+        if (!this.dialog.hidden && selected)
         {
-            this.dialog.replaceChildren(
-                this.selected.type === "explore" ? this.renderExplorers(this.selected) : this.renderHeroes(this.selected)
+            this.dialog.replaceChildren(selected.type === "explore"
+                ? renderExplorers(selected, campaign, portraits, this.sending, missionActions)
+                : renderHeroes(selected, campaign, portraits, this.pickedHero, this.routeForHero(selected.key), missionActions)
             )
         }
         if (!this.optionsPopup.hidden)
         {
-            this.optionsPopup.replaceChildren(this.renderOptions())
+            this.optionsPopup.replaceChildren(renderOptions(this.options, () => this.closeOptions(), waddle => this.setWaddling(waddle)))
         }
         this.updateKeyHints()
         document.title = campaign.castleName + ", day " + campaign.day + " - Treasure & Dread"
@@ -1227,153 +1244,5 @@ export default class GameView implements PadTarget
         this.sim.dispose()
         this.sim = new SimWorld(loaded.seed)
         this.changed()
-    }
-
-    private renderOptions(): HTMLElement
-    {
-        return el("section", { className: "mission small" },
-            el("button", { type: "button", className: "close", title: "Back to the game", onclick: () => this.closeOptions() }, "✕"),
-            el("h3", {}, "⚙️ Options"),
-            el("label", { className: "option" },
-                el("input", {
-                    type: "checkbox",
-                    className: "pad-start",
-                    checked: this.options.waddle,
-                    onchange: ev => this.setWaddling((ev.target as HTMLInputElement).checked)
-                }),
-                el("span", {},
-                    "Waddle to destination",
-                    el("small", {}, "Meeples on a journey go at their own slow pace instead of hurrying.")
-                )
-            )
-        )
-    }
-
-    private renderMarker(marker: MapMarker): HTMLElement
-    {
-        const { type } = marker
-        if (type === "poi")
-        {
-            const { kind, days, who } = marker
-            if (days !== undefined)
-            {
-                return el("span", {
-                    className: "marker poi away",
-                    title: KIND_NAMES[kind] + ": " + (days ? "a hero gets there in " + days + "d" : "a hero is there")
-                }, who ? this.renderMarkerHead(who) : null, KIND_ICONS[kind], el("small", {}, days ? "⏳" + days : "🚪"))
-            }
-            return el("button", {
-                type: "button",
-                className: "marker poi",
-                title: KIND_NAMES[kind] + ": send a hero",
-                onclick: () => this.openDialog(marker)
-            }, KIND_ICONS[kind])
-        }
-        if (type === "targeted")
-        {
-            return el("span", {
-                className: "marker targeted",
-                title: "Explorer on the way"
-            }, marker.who ? this.renderMarkerHead(marker.who) : null, "⏳" + marker.days)
-        }
-        return el("span", {
-            className: "marker passed",
-            title: IMPRESSION_NAMES[marker.impression]
-        }, IMPRESSION_ICONS[marker.impression])
-    }
-
-    /**
-     * Popup to hire an explorer for an unknown patch
-     */
-    private renderExplorers({ key, impression }: ExploreTarget): HTMLElement
-    {
-        const { campaign, sending } = this
-        return el("section", { className: "mission small" },
-            this.renderDialogClose(),
-            el("h3", {}, "🧭 Unknown patch at " + key),
-            el("p", { className: "hint" },
-                (impression ? IMPRESSION_ICONS[impression] + " " + IMPRESSION_NAMES[impression] + ". " : "") +
-                (sending ? "Getting ready…" : "Hire someone to have a look.")
-            ),
-            campaign.tavern.length === 0 && el("p", {}, "Nobody is around today."),
-            ...campaign.tavern.map(explorer => el("div", { className: "explorer" },
-                portraitImage(this.portraits, campaign.seed, explorer),
-                el("span", { className: "name" }, explorer.name),
-                el("span", { className: "stats" },
-                    "speed " + explorer.speed.toFixed(2) + " · dex " + explorer.dex + " · wisdom " + explorer.wisdom +
-                    (explorer.experience ? " · " + explorer.experience +
-                        (explorer.experience === 1 ? " mission" : " missions") : "") +
-                    " · leaves in " + (explorer.leavesOn - campaign.day) + "d"
-                ),
-                el("button", {
-                    type: "button",
-                    className: "pad-start",
-                    disabled: sending,
-                    onclick: () => this.hire(explorer)
-                }, "🪙 " + price(explorer))
-            ))
-        )
-    }
-
-    /**
-     * Popup to send one hero to a point of interest
-     */
-    private renderHeroes({ key, kind }: Extract<MapMarker, { type: "poi" }>): HTMLElement
-    {
-        const { campaign, pickedHero } = this
-        const route = this.routeForHero(key)
-        const blocked = route !== null && !route.reachable
-        return el("section", { className: "mission" },
-            this.renderDialogClose(),
-            el("h3", {}, kindLabel(kind) + " at " + key),
-            el("p", { className: "hint" }, blocked
-                ? "🚧 No known way there. Heroes only travel over discovered land, so explorers have to find one first."
-                : "Who should go there?"
-            ),
-            ...campaign.heroes.map(hero => {
-                const away = campaign.jobs.find(j => j.heroId === hero.id)
-                const { stats, classes } = hero.character
-                return el("label", { className: "explorer" + (away ? " away" : "") },
-                    portraitImage(this.portraits, campaign.seed, hero),
-                    el("span", { className: "name" }, hero.name + " · " + classes.join(", ")),
-                    el("span", { className: "stats" },
-                        "hp " + stats.hp + " · mp " + stats.mp + " · str " + stats.str + " · dex " + stats.dex +
-                        (away ? " · " + jobStatus(campaign, away) : "")
-                    ),
-                    el("input", {
-                        type: "radio",
-                        className: "pad-start",
-                        name: "hero",
-                        checked: pickedHero === hero.id,
-                        disabled: isAway(campaign, hero),
-                        onchange: () => {
-                            this.pickedHero = hero.id
-                            this.render()
-                        }
-                    })
-                )
-            }),
-            el("button", {
-                type: "button",
-                className: "launch",
-                disabled: pickedHero === null || !route?.reachable,
-                onclick: () => route && this.sendHero(route)
-            }, route ? "Launch mission · " + jobDays(route.cost) + "d" : "Looking for a way…")
-        )
-    }
-
-    private renderDialogClose(): HTMLElement
-    {
-        return el("button", { type: "button", className: "close", title: "Back to the map", onclick: () => this.closeDialog() }, "✕")
-    }
-
-    /**
-     * Returns the head of someone on a map marker, to the left or right of it as it happens, which stays the same over all
-     * renders
-     */
-    private renderMarkerHead(who: Pick<Explorer | Hero, "id" | "name">): HTMLElement
-    {
-        const { seed } = this.campaign
-        return headImage(this.portraits, seed, who, (seed ^ who.id) & 1 ? "head left" : "head")
     }
 }
