@@ -101,6 +101,20 @@ dungeon (`DungeonStyle`).
   smallest light doesn't fit stay dark. A few rooms stay dark on purpose
   (`DARK_CHANCE`).
 
+## Lights that move
+
+- Lights that move can't be baked, so lit materials add them in the
+  shader on top of the field: the hero light and a few moving lights
+  for glowing balls (`setMovingLights()`).
+- Each casts the distance to its walls in all directions on the CPU
+  every frame, which the shader compares to the distance of a point for
+  its shadow. The hero light looks to the sides for soft shadows, the
+  moving lights are small and have hard ones, which are one look each.
+- There are only a few moving lights (`MOVING_LIGHTS`), as every lit
+  point looks at all of them. The ones past that stay dark, so what
+  sets them puts the important ones first.
+- They leave the rims alone, which only follow the field.
+
 ## Rims
 
 - A meeple gets a rim instead of its outline only where it stands in the

@@ -24,6 +24,8 @@ import {
     ShaderMaterial,
     type Texture,
     Vector2,
+    Vector3,
+    Vector4,
     type WebGLRenderer,
     WebGLRenderTarget
 } from "three"
@@ -122,6 +124,24 @@ const HERO_TAPS = 2
  * Number of halvings to find the edge of a shadow between two directions
  */
 const HERO_EDGE_STEPS = 4
+
+/**
+ * Most moving lights at once, for glowing balls and the like. Each costs every lit fragment a look at its distance, so they
+ * are few.
+ */
+export const MOVING_LIGHTS = 8
+
+/**
+ * Number of directions a moving light knows its walls in. Moving lights are small and reach less than the hero light, so
+ * their shadows are hard and need fewer.
+ */
+const MOVING_DIRECTIONS = 512
+
+/**
+ * How close a moving light can get to a surface before it stops getting brighter, in world units. Moving lights fly low,
+ * and without it the floor under them would burn white.
+ */
+const MOVING_NEAR = 0.25
 
 /**
  * Least strength of a flickering light
@@ -325,6 +345,9 @@ const HERO_VISIBILITY = /* glsl */`
     uniform sampler2D heroDistances;
     uniform vec2 heroPosition;
     uniform float heroStrength;
+    uniform sampler2D movingDistances;
+    uniform vec4 movingPlaces[${MOVING_LIGHTS}];
+    uniform vec3 movingColors[${MOVING_LIGHTS}];
 
     float heroDistance(float angle)
     {
@@ -421,6 +444,9 @@ export interface LightField
         heroDistances: { value: DataTexture }
         heroPosition: { value: Vector2 }
         heroStrength: { value: number }
+        movingDistances: { value: DataTexture }
+        movingPlaces: { value: Vector4[] }
+        movingColors: { value: Vector3[] }
     }
 }
 
@@ -454,6 +480,8 @@ export function createLightField({ lights, minX, minZ, width, height, visibility
 
     const heroTexture = createTexture(new Float32Array(HERO_DIRECTIONS), HERO_DIRECTIONS, 1, RedFormat)
     heroTexture.wrapS = RepeatWrapping
+    const movingTexture = createTexture(new Float32Array(MOVING_DIRECTIONS * MOVING_LIGHTS), MOVING_DIRECTIONS, MOVING_LIGHTS, RedFormat)
+    movingTexture.wrapS = RepeatWrapping
 
     const visibilityTexture = new DataTexture(visibility, width, height, RGBAFormat)
     visibilityTexture.needsUpdate = true
@@ -492,7 +520,10 @@ export function createLightField({ lights, minX, minZ, width, height, visibility
         lightSize: { value: new Vector2(width / LIGHT_TEXELS, height / LIGHT_TEXELS) },
         heroDistances: { value: heroTexture },
         heroPosition: { value: new Vector2(NO_HERO, NO_HERO) },
-        heroStrength: { value: 1 }
+        heroStrength: { value: 1 },
+        movingDistances: { value: movingTexture },
+        movingPlaces: { value: Array.from({ length: MOVING_LIGHTS }, () => new Vector4()) },
+        movingColors: { value: Array.from({ length: MOVING_LIGHTS }, () => new Vector3()) }
     }
 
     const pass = new Mesh(new PlaneGeometry(2, 2), new RawShaderMaterial({
@@ -570,6 +601,64 @@ export function moveHeroLight({ uniforms }: LightField, segments: Float64Array, 
 export function hideHeroLight({ uniforms }: LightField): void
 {
     uniforms.heroPosition.value.set(NO_HERO, NO_HERO)
+}
+
+
+/**
+ * Light that moves through a level, such as a glowing ball, lit for one frame
+ */
+export interface MovingLight
+{
+    x: number
+    z: number
+    /** height over the floor */
+    height: number
+    /** how far it reaches in world units */
+    reach: number
+    /** color in linear RGB, times its strength */
+    color: Color
+}
+
+
+const movingDistances = new Float32Array(MOVING_DIRECTIONS)
+
+/**
+ * Sets the moving lights of the field for the next frame, with the walls they shine on. Those past MOVING_LIGHTS stay dark,
+ * so the most important come first.
+ *
+ * @param field     light field
+ * @param segments  segment array of the level
+ * @param lights    lights for the frame, the others go off
+ */
+export function setMovingLights({ uniforms }: LightField, segments: Float64Array, lights: readonly MovingLight[]): void
+{
+    const texture = uniforms.movingDistances.value
+    const half = texture.image.data as Uint16Array
+    const places = uniforms.movingPlaces.value
+    const colors = uniforms.movingColors.value
+    for (let i = 0; i < MOVING_LIGHTS; i++)
+    {
+        const light = lights[i]
+        if (!light)
+        {
+            // reaching nothing turns it off, whatever its walls
+            places[i].set(0, 0, 0, 0)
+            continue
+        }
+        const { x, z, height, reach, color } = light
+        castWallDistances(segments, x, z, reach, movingDistances)
+        const row = i * MOVING_DIRECTIONS
+        for (let j = 0; j < MOVING_DIRECTIONS; j++)
+        {
+            half[row + j] = DataUtils.toHalfFloat(movingDistances[j])
+        }
+        places[i].set(x, z, height, reach)
+        colors[i].set(color.r, color.g, color.b)
+    }
+    if (lights.length > 0)
+    {
+        texture.needsUpdate = true
+    }
 }
 
 
@@ -739,7 +828,8 @@ export function applyLightField(material: Material, { uniforms }: LightField, fl
                         directLight.visible = true;
                         RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
 
-                        vec2 fromHero = vLightPosition + worldNormal.xz * ${NORMAL_OFFSET.toFixed(3)} - heroPosition;
+                        vec2 litAt = vLightPosition + worldNormal.xz * ${NORMAL_OFFSET.toFixed(3)};
+                        vec2 fromHero = litAt - heroPosition;
                         float heroDistance = length(fromHero);
                         if (heroDistance < ${HERO_REACH.toFixed(3)})
                         {
@@ -750,6 +840,27 @@ export function applyLightField(material: Material, { uniforms }: LightField, fl
                                 * heroVisibility(atan(fromHero.y, fromHero.x), heroDistance);
                             directLight.direction = normalize((viewMatrix * vec4(normalize(toHero), 0.0)).xyz);
                             RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+                        }
+
+                        for (int i = 0; i < ${MOVING_LIGHTS}; i++)
+                        {
+                            vec4 place = movingPlaces[i];
+                            vec2 fromLight = litAt - place.xy;
+                            float lightDistance = length(fromLight);
+                            if (lightDistance < place.w)
+                            {
+                                // hard shadows, as the light is small
+                                float angle = atan(fromLight.y, fromLight.x);
+                                float wall = texture2D(movingDistances, vec2(angle / ${(Math.PI * 2).toFixed(6)}, (float(i) + 0.5) / ${MOVING_LIGHTS.toFixed(1)})).r;
+                                if (wall >= lightDistance - ${HERO_BIAS.toFixed(3)})
+                                {
+                                    vec3 toLight = vec3(-fromLight.x, place.z - vLightHeight, -fromLight.y);
+                                    float fade = 1.0 - lightDistance * lightDistance / (place.w * place.w);
+                                    directLight.color = movingColors[i] * fade * fade / max(length(toLight), ${MOVING_NEAR.toFixed(3)});
+                                    directLight.direction = normalize((viewMatrix * vec4(normalize(toLight), 0.0)).xyz);
+                                    RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+                                }
+                            }
                         }
                     }
                 }
