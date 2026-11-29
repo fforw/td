@@ -11,14 +11,14 @@ import {
 import { campaignLevel } from "./campaignLevel"
 import { attemptSeed, levelSeed } from "../map/generateDungeon"
 import { heldItems } from "../meeple/character"
-import { MONSTER_TYPES } from "../monster/spawns"
 import {
     carryOut, currentGear, enterJob, enterLevel, fall, fallenToCarry, leaveLevel, returnHome, startJob
 } from "./heroes"
 import { type Gear, isThrown } from "./gear"
 import { type MissionActions, renderExplorers, renderHeroes, renderMarker, renderOptions } from "./dialogs"
+import GodPanel from "./godPanel"
 import Hud from "./hud"
-import { el, present } from "./dom"
+import { el } from "./dom"
 import { kindLabel, missionResult, placeLabel } from "./campaignText"
 import CastleScene, { type Walker } from "./castleScene"
 import type { PadAction, PadInput } from "./gamepad"
@@ -130,9 +130,7 @@ export default class GameView implements PadTarget
     private readonly popup = el("div", { className: "popup", hidden: true })
     private readonly levelMapPopup = el("div", { className: GOD_MODE ? "popup god" : "popup", hidden: true })
     /** TEMP god mode: the controls left of the map of a level */
-    private readonly godPanel = el("div", { className: "god-panel" })
-    /** TEMP god mode: the kind of monster picked to look for, as an index into MONSTER_TYPES */
-    private godType = 0
+    private readonly godPanel = new GodPanel(() => this.closeLevelMap(), () => this.openLevelMap())
     private readonly dialog = el("div", { className: "popup mission-popup", hidden: true })
     private readonly optionsPopup = el("div", { className: "popup mission-popup", hidden: true })
 
@@ -637,8 +635,8 @@ export default class GameView implements PadTarget
         // TEMP god mode
         if (GOD_MODE)
         {
-            this.fillGodPanel(mapState)
-            levelMapPopup.append(this.godPanel)
+            this.godPanel.fill(this.level!, this.campaign.seed, levelMap.seed, mapState)
+            levelMapPopup.append(this.godPanel.element)
         }
         levelMap.extras.replaceChildren(
             el("span", { className: "map-north", title: "North is up, like the view when it starts" }, "N ↑"),
@@ -657,66 +655,6 @@ export default class GameView implements PadTarget
             clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)
         )
         this.render()
-    }
-
-    /**
-     * TEMP god mode: shows the controls for the level next to its map: revealing it, where the hero is, to find the place
-     * again in a bug report or on the test pages, and looking for a kind of monster
-     */
-    private fillGodPanel({ hero }: LevelMapState): void
-    {
-        const level = this.level!
-        const where = `campaign ${this.campaign.seed}, level ${this.levelMap!.seed}`
-            + (hero ? `, face ${hero.face}, x ${hero.x.toFixed(3)}, z ${hero.z.toFixed(3)}` : "")
-        const status = el("p", { className: "god-status" })
-        const show = (text: string) => {
-            status.textContent = text
-        }
-        const types = el("select", { title: "Kind of monster to look for" },
-            ...MONSTER_TYPES.map(({ name }, index) => el("option", { value: String(index), selected: index === this.godType }, name)))
-        types.onchange = () => {
-            this.godType = types.selectedIndex
-        }
-        const find = () => {
-            const { name, kind } = MONSTER_TYPES[this.godType]
-            const found = level.godFind(kind)
-            if (found === "found")
-            {
-                this.closeLevelMap()
-            }
-            else
-            {
-                show(found === "none"
-                    ? `There is no ${name} in this level.`
-                    : found === "unsafe"
-                        ? `There is no safe place near the ${name}.`
-                        : "The hero can't go now.")
-            }
-        }
-        this.godPanel.replaceChildren(...present([
-            el("h3", {}, "God mode"),
-            level.revealed ? null : el("button", {
-                type: "button",
-                title: "Show the whole level and what is where",
-                onclick: () => {
-                    level.revealed = true
-                    this.openLevelMap()
-                }
-            }, "👁 Reveal"),
-            el("div", { className: "god-where" },
-                el("code", {}, where),
-                el("button", {
-                    type: "button",
-                    title: "Copy where the hero is",
-                    onclick: () => navigator.clipboard.writeText(where).then(() => show("Copied."), () => show("Could not copy."))
-                }, "Copy")
-            ),
-            el("div", { className: "god-find" },
-                types,
-                el("button", { type: "button", title: "Go to a safe place near the closest monster of the kind", onclick: find }, "Find")
-            ),
-            status
-        ]))
     }
 
     private closeLevelMap(): void
