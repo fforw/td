@@ -13,6 +13,7 @@ import { randomLook } from "../meeple/look"
 import MeepleCrowd, { headHeight, MEEPLE_MODELS, MEEPLE_SCALE, type MeepleLook } from "../meeple/Meeple3D"
 import { HEAD_RADIUS } from "../meeple/meepleParts"
 import { loadModels } from "../render/scene3d"
+import { el } from "./dom"
 
 /*
  * Portraits of meeples rendered offscreen into images: head and shoulders on their height gradient, and small floating
@@ -225,4 +226,28 @@ export default class Portraits
         })
         return image
     }
+}
+
+
+/**
+ * Returns the portrait of a meeple of the campaign with the given seed, an empty frame until it is rendered
+ */
+export function portraitImage(portraits: Portraits, seed: number, { id, name }: { id: number, name: string }): HTMLElement
+{
+    const src = portraits.get(seed + "/" + id, () => meepleSitter(seed, id))
+    return src
+        ? el("img", { className: "portrait", src, alt: name })
+        : el("span", { className: "portrait" })
+}
+
+
+/**
+ * Returns the small floating head of a meeple of the campaign with the given seed, with their name to hover over
+ */
+export function headImage(portraits: Portraits, seed: number, { id, name }: { id: number, name: string }, className = "head"): HTMLElement
+{
+    const src = portraits.getHead(seed + "/" + id, () => meepleSitter(seed, id))
+    return src
+        ? el("img", { className, src, alt: name, title: name })
+        : el("span", { className, title: name })
 }

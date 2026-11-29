@@ -8,17 +8,16 @@ import {
     overworld,
     type PatchNode
 } from "./campaign"
-import { campaignLevel, levelXp } from "./campaignLevel"
+import { campaignLevel } from "./campaignLevel"
 import { attemptSeed, levelSeed } from "../map/generateDungeon"
 import { heldItems } from "../meeple/character"
 import { MONSTER_TYPES } from "../monster/spawns"
 import {
-    carryOut, currentGear, enterJob, enterLevel, fall, fallenToCarry, hasArrived, hasFallen, isAway, jobDays, leaveLevel, returnHome,
-    startJob
+    carryOut, currentGear, enterJob, enterLevel, fall, fallenToCarry, isAway, jobDays, leaveLevel, returnHome, startJob
 } from "./heroes"
 import { type Gear, isThrown } from "./gear"
-import { renderGauge } from "./gauge"
-import { type Child, el, present } from "./dom"
+import Hud from "./hud"
+import { el, present } from "./dom"
 import { IMPRESSION_ICONS, IMPRESSION_NAMES, jobStatus, KIND_ICONS, KIND_NAMES, kindLabel, missionResult, placeLabel } from "./campaignText"
 import CastleScene, { type Walker } from "./castleScene"
 import type { PadAction, PadInput } from "./gamepad"
@@ -32,17 +31,11 @@ import SceneBox from "../scene/SceneBox"
 import { type ExploreTarget, mapContent, type MapMarker, type MissionMarker } from "./mapContent"
 import MapSheet from "./mapSheet"
 import { loadOptions, saveOptions } from "./options"
-import Portraits, { meepleSitter } from "./portraits"
+import Portraits, { headImage, meepleSitter, portraitImage } from "./portraits"
 import { advanceDay, frontier, type MissionRoute, startMission } from "./missions"
 import SimWorld from "./SimWorld"
-import { exportSave, importSave, type SaveStore } from "./storage"
+import type { SaveStore } from "./storage"
 import { price } from "./tavern"
-
-/**
- * Most report lines and notices shown
- */
-const MAX_REPORTS = 5
-const MAX_NOTICES = 3
 
 /**
  * Hit points of a hero outside after getting carried out of a level
@@ -103,11 +96,26 @@ export default class GameView implements PadTarget
 
     private readonly portraits = new Portraits(() => this.render())
 
-    private readonly hud = el("div", { className: "hud" })
-    private readonly info = el("div", { className: "info" })
-    /** the HUD in the lower left corner while the view is with a hero in a level */
-    private readonly gauge = el("div", { className: "gauge", hidden: true })
-    private readonly notices = el("div", { className: "notices" })
+    private readonly hud = new Hud(this.portraits, {
+        endDay: () => this.endDay(),
+        toggleMap: () => this.viewedLevelJob()
+            ? this.levelMapPopup.hidden ? this.openLevelMap() : this.closeLevelMap()
+            : this.popup.hidden ? this.openMap() : this.closeMap(),
+        openOptions: () => this.openOptions(),
+        importCampaign: loaded => this.importCampaign(loaded),
+        follow: id => this.follow(id),
+        goTo: id => {
+            if (!this.popup.hidden)
+            {
+                this.closeMap()
+            }
+            this.follow(id)
+        },
+        leave: heroId => this.leftLevel(heroId),
+        enter: job => this.enter(job),
+        sendHome: job => this.sendHome(job),
+        render: () => this.render()
+    })
     private readonly popup = el("div", { className: "popup", hidden: true })
     private readonly levelMapPopup = el("div", { className: GOD_MODE ? "popup god" : "popup", hidden: true })
     /** TEMP god mode: the controls left of the map of a level */
@@ -128,13 +136,8 @@ export default class GameView implements PadTarget
     /** someone is about to leave and waiting for the route to be found */
     private sending = false
 
-    private reports: string[] = []
-
     /** latest route for a hero, for the target and the amount of known land in its key */
     private heroRoute: { key: string, route: MissionRoute | null } | null = null
-
-    /** what happened out of sight and hasn't been dismissed */
-    private news: string[] = []
 
     /** id of the explorer or hero the view follows, null for the castle */
     private following: number | null = null
@@ -243,7 +246,7 @@ export default class GameView implements PadTarget
 
     scope(): Element[]
     {
-        const { hud, info, notices, popup, dialog, optionsPopup } = this
+        const { hud: { bar, info, notices }, popup, dialog, optionsPopup } = this
         if (!optionsPopup.hidden)
         {
             return [optionsPopup]
@@ -254,13 +257,13 @@ export default class GameView implements PadTarget
         }
         if (!this.levelMapPopup.hidden)
         {
-            return [this.levelMapPopup, hud]
+            return [this.levelMapPopup, bar]
         }
         if (this.inScene())
         {
             return [this.sceneBox.element]
         }
-        const around = [hud, info, notices, document.getElementById("sound")!]
+        const around = [bar, info, notices, document.getElementById("sound")!]
         return popup.hidden ? around : [popup, ...around]
     }
 
@@ -571,10 +574,10 @@ export default class GameView implements PadTarget
         }
         this.root.replaceChildren(
             ...(castle ? [castle.element, castle.compass] : [el("p", { className: "no-3d" }, "The 3D view needs WebGL.")]),
-            this.hud,
-            this.gauge,
-            this.info,
-            this.notices,
+            this.hud.bar,
+            this.hud.gauge,
+            this.hud.info,
+            this.hud.notices,
             this.sceneBox.element,
             this.keyHints,
             this.popup,
@@ -587,7 +590,7 @@ export default class GameView implements PadTarget
 
     private createSheet(): MapSheet
     {
-        const sheet = new MapSheet(this.campaign.seed, () => this.hud.offsetHeight)
+        const sheet = new MapSheet(this.campaign.seed, () => this.hud.bar.offsetHeight)
         sheet.showAllArrows(this.padMode)
         return sheet
     }
@@ -797,35 +800,33 @@ export default class GameView implements PadTarget
             if (returning)
             {
                 const report = hero.name + " is back at " + campaign.castleName + (gold ? " with 🪙 " + gold : "")
-                this.reports.unshift("Day " + campaign.day + ": " + report)
+                this.hud.report(campaign.day, report)
                 if (heroId === following)
                 {
                     this.follow(null)
                 }
                 else
                 {
-                    this.news.unshift("🛡️ " + report)
+                    this.hud.tell("🛡️ " + report)
                 }
                 continue
             }
-            this.reports.unshift("Day " + campaign.day + ": " + hero.name + " got to " + placeLabel(campaign, target))
+            this.hud.report(campaign.day, hero.name + " got to " + placeLabel(campaign, target))
         }
 
         for (const mission of due)
         {
             const result = missionResult(campaign, mission)
-            this.reports.unshift("Day " + campaign.day + ": " + result)
+            this.hud.report(campaign.day, result)
             if (mission.explorer.id === following)
             {
                 this.finished = mission
             }
             else
             {
-                this.news.unshift("🧭 " + result)
+                this.hud.tell("🧭 " + result)
             }
         }
-        this.reports.length = Math.min(this.reports.length, MAX_REPORTS)
-        this.news.length = Math.min(this.news.length, MAX_NOTICES)
         this.changed()
     }
 
@@ -915,8 +916,7 @@ export default class GameView implements PadTarget
 
     private report(line: string): void
     {
-        this.reports.unshift("Day " + this.campaign.day + ": " + line)
-        this.reports.length = Math.min(this.reports.length, MAX_REPORTS)
+        this.hud.report(this.campaign.day, line)
     }
 
     private sendHome({ heroId }: Job): void
@@ -1160,13 +1160,18 @@ export default class GameView implements PadTarget
         this.updateScenes()
         this.castle?.show(this.shownPatches())
         this.castle?.setWalkers(this.walkers())
-        this.hud.replaceChildren(...present(this.renderHud()))
-        this.updateGauge()
-        // in a level only the missions stay, to switch between heroes without the reports covering the dungeon
-        const reports = this.viewedLevelJob() ? null : this.renderReports()
-        this.info.replaceChildren(...present([this.renderMissions(), reports]))
-        this.info.hidden = this.info.childElementCount === 0
-        this.notices.replaceChildren(...present([this.renderFollowed(), ...this.renderArrivals(), ...this.renderNews()]))
+        const viewedJob = this.viewedLevelJob()
+        this.hud.render({
+            campaign,
+            following: this.following,
+            finished: this.finished,
+            fighting: this.inFight(),
+            viewedJob,
+            level: this.level,
+            levelTarget: this.levelTarget,
+            has3d: !!this.castle
+        })
+        this.root.classList.toggle("gauged", !!viewedJob)
         if (!this.popup.hidden)
         {
             this.popup.replaceChildren(this.sheet.element)
@@ -1196,95 +1201,32 @@ export default class GameView implements PadTarget
     }
 
     /**
-     * Shows the hit points and gear of the hero the view is with in a level, along with the campaign level
+     * Starts over with another campaign, from a file
      */
-    private updateGauge(): void
+    private importCampaign(loaded: Campaign): void
     {
-        const { campaign, gauge, level } = this
-        const job = this.viewedLevelJob()
-        gauge.hidden = !job
-        this.root.classList.toggle("gauged", !!job)
-        if (!job)
-        {
-            return
-        }
-        const hero = this.heroById(job.heroId)
-        const reached = campaignLevel(campaign.xp)
-        const from = levelXp(reached)
-        gauge.replaceChildren(...renderGauge({
-            level: reached,
-            xpGained: campaign.xp - from,
-            xpNeeded: levelXp(reached + 1) - from,
-            hp: job.hp ?? hero.character.stats.hp,
-            maxHp: hero.character.stats.hp,
-            gear: hero.gear.map(piece => ({ piece, left: piece.count - (isThrown(piece.kind) ? level?.gearOut(hero.id, piece.kind) ?? 0 : 0) })),
-            currentGear: currentGear(hero)
-        }))
-    }
-
-    private renderHud(): Child[]
-    {
-        const { campaign } = this
-        return [
-            el("span", { className: "castle" }, campaign.subtitle),
-            el("span", { className: "day" }, "Day " + campaign.day),
-            el("span", { className: "gold", title: "Gold" }, "🪙 " + campaign.gold),
-            el("span", {
-                className: "campaign-level",
-                title: "Campaign level, with " + campaign.xp + " of " + levelXp(campaignLevel(campaign.xp) + 1) + " experience for the next"
-            }, "⭐ " + campaignLevel(campaign.xp)),
-            el("button", {
-                type: "button",
-                className: "end-day",
-                // whoever the view follows sets the pace of the days
-                disabled: this.following !== null || this.inFight(),
-                title: this.inFight() ? "Not in the middle of a fight" : "",
-                onclick: () => this.endDay()
-            }, "End day"),
-            el("button", {
-                type: "button",
-                className: "pad-start",
-                // in a level it is the map of the level
-                onclick: () => this.viewedLevelJob()
-                    ? this.levelMapPopup.hidden ? this.openLevelMap() : this.closeLevelMap()
-                    : this.popup.hidden ? this.openMap() : this.closeMap()
-            }, "🗺️ Map"),
-            __DEV && el("span", { className: "dev" },
-                el("button", { type: "button", onclick: () => exportSave(campaign) }, "Export"),
-                el("button", {
-                    type: "button",
-                    onclick: () => importSave().then(
-                        loaded => {
-                            this.campaign = loaded
-                            this.levelShown = null
-                            this.selected = null
-                            this.popup.hidden = true
-                            this.dialog.hidden = true
-                            this.reports = []
-                            this.news = []
-                            this.heroRoute = null
-                            this.following = null
-                            this.finished = null
-                            this.level?.dispose()
-                            this.level = null
-                            this.levelMap = null
-                            this.levelMapPopup.hidden = true
-                            this.levelTarget = null
-                            // the old ones hold the edits of another timeline, even for the same seed
-                            this.castle?.dispose()
-                            this.castle = this.createCastle()
-                            this.sheet.dispose()
-                            this.sheet = this.createSheet()
-                            this.sim.dispose()
-                            this.sim = new SimWorld(loaded.seed)
-                            this.changed()
-                        },
-                        e => alert(e.message)
-                    )
-                }, "Import")
-            ),
-            el("button", { type: "button", className: "options", title: "Options", onclick: () => this.openOptions() }, "⚙️")
-        ]
+            this.campaign = loaded
+            this.levelShown = null
+            this.selected = null
+            this.popup.hidden = true
+            this.dialog.hidden = true
+            this.hud.clear()
+            this.heroRoute = null
+            this.following = null
+            this.finished = null
+            this.level?.dispose()
+            this.level = null
+            this.levelMap = null
+            this.levelMapPopup.hidden = true
+            this.levelTarget = null
+            // the old ones hold the edits of another timeline, even for the same seed
+            this.castle?.dispose()
+            this.castle = this.createCastle()
+            this.sheet.dispose()
+            this.sheet = this.createSheet()
+            this.sim.dispose()
+            this.sim = new SimWorld(loaded.seed)
+            this.changed()
     }
 
     private renderOptions(): HTMLElement
@@ -1355,7 +1297,7 @@ export default class GameView implements PadTarget
             ),
             campaign.tavern.length === 0 && el("p", {}, "Nobody is around today."),
             ...campaign.tavern.map(explorer => el("div", { className: "explorer" },
-                this.renderPortrait(explorer),
+                portraitImage(this.portraits, campaign.seed, explorer),
                 el("span", { className: "name" }, explorer.name),
                 el("span", { className: "stats" },
                     "speed " + explorer.speed.toFixed(2) + " · dex " + explorer.dex + " · wisdom " + explorer.wisdom +
@@ -1392,7 +1334,7 @@ export default class GameView implements PadTarget
                 const away = campaign.jobs.find(j => j.heroId === hero.id)
                 const { stats, classes } = hero.character
                 return el("label", { className: "explorer" + (away ? " away" : "") },
-                    this.renderPortrait(hero),
+                    portraitImage(this.portraits, campaign.seed, hero),
                     el("span", { className: "name" }, hero.name + " · " + classes.join(", ")),
                     el("span", { className: "stats" },
                         "hp " + stats.hp + " · mp " + stats.mp + " · str " + stats.str + " · dex " + stats.dex +
@@ -1425,194 +1367,13 @@ export default class GameView implements PadTarget
         return el("button", { type: "button", className: "close", title: "Back to the map", onclick: () => this.closeDialog() }, "✕")
     }
 
-    private renderPortrait({ id, name }: Explorer | Hero): HTMLElement
-    {
-        const { seed } = this.campaign
-        const src = this.portraits.get(seed + "/" + id, () => meepleSitter(seed, id))
-        return src
-            ? el("img", { className: "portrait", src, alt: name })
-            : el("span", { className: "portrait" })
-    }
-
-    /**
-     * Returns the small floating head of someone, with their name to hover over
-     */
-    private renderHead({ id, name }: Pick<Explorer | Hero, "id" | "name">, className = "head"): HTMLElement
-    {
-        const { seed } = this.campaign
-        const src = this.portraits.getHead(seed + "/" + id, () => meepleSitter(seed, id))
-        return src
-            ? el("img", { className, src, alt: name, title: name })
-            : el("span", { className, title: name })
-    }
-
     /**
      * Returns the head of someone on a map marker, to the left or right of it as it happens, which stays the same over all
      * renders
      */
     private renderMarkerHead(who: Pick<Explorer | Hero, "id" | "name">): HTMLElement
     {
-        return this.renderHead(who, (this.campaign.seed ^ who.id) & 1 ? "head left" : "head")
-    }
-
-    /**
-     * Returns the orders for a hero who got to the target of their job
-     */
-    private renderOrders(job: Job): HTMLElement[]
-    {
-        if (hasFallen(job))
-        {
-            return []
-        }
-        if (job.inside)
-        {
-            // without a 3D view there is no walking to an exit
-            return !this.castle || this.level?.nearExit(job.heroId)
-                ? [el("button", { type: "button", className: "enter", onclick: () => this.leftLevel(job.heroId) }, "Leave")]
-                : []
-        }
-        return [
-            el("button", { type: "button", className: "enter", onclick: () => this.enter(job) }, "Enter"),
-            el("button", { type: "button", onclick: () => this.sendHome(job) }, "Return to " + this.campaign.castleName)
-        ]
-    }
-
-    /**
-     * Returns a line of the mission list, which binds the view to whoever it is about
-     */
-    private renderTarget(text: string, id: number | null, canFollow: boolean, who?: Explorer | Hero): HTMLElement
-    {
-        const active = this.following === id
-        const head = who ? this.renderHead(who) : null
-        return this.castle && canFollow
-            ? el("button", {
-                type: "button",
-                className: "view-target" + (active ? " active" : ""),
-                title: active ? "The view is here" : "Go there",
-                onclick: () => {
-                    if (!this.popup.hidden)
-                    {
-                        this.closeMap()
-                    }
-                    this.follow(id)
-                }
-            }, head, text)
-            : el("div", {}, head, text)
-    }
-
-    private renderMissions(): HTMLElement | null
-    {
-        const { campaign, following, castle } = this
-        if (campaign.missions.length === 0 && campaign.jobs.length === 0 && following === null)
-        {
-            return null
-        }
-        return el("section", { className: "missions" },
-            el("h3", {}, "Missions"),
-            castle && this.renderTarget("🏰 " + campaign.castleName, null, true),
-            ...campaign.missions.map(({ explorer, target, endDay, way }) => this.renderTarget(
-                "🧭 " + explorer.name + " → " + target + ", gets there in " + (endDay - campaign.day) + "d",
-                explorer.id,
-                !!way,
-                explorer
-            )),
-            ...campaign.jobs.map(job => {
-                const hero = campaign.heroes.find(h => h.id === job.heroId)!
-                return this.renderTarget(
-                    "🛡️ " + hero.name + " → " + (job.returning ? campaign.castleName : job.target) + ", " + jobStatus(campaign, job),
-                    job.heroId,
-                    !!job.way || !!job.inside,
-                    hero
-                )
-            })
-        )
-    }
-
-    /**
-     * Returns what there is to say about the journey the view follows, and the order to enter once the hero is there
-     */
-    private renderFollowed(): HTMLElement | null
-    {
-        const { campaign, following, finished } = this
-        if (finished)
-        {
-            return el("div", { className: "notice followed" }, "🧭 " + missionResult(campaign, finished))
-        }
-        const mission = campaign.missions.find(m => m.explorer.id === following)
-        if (mission)
-        {
-            return el("div", { className: "notice followed" },
-                "🧭 " + mission.explorer.name + " → " + mission.target + ", gets there in " + (mission.endDay - campaign.day) + "d"
-            )
-        }
-        const job = campaign.jobs.find(j => j.heroId === following)
-        if (!job)
-        {
-            return null
-        }
-        const { name } = campaign.heroes.find(h => h.id === job.heroId)!
-        const { kind } = overworld(campaign).patches[job.target]
-        const place = kindLabel(kind)
-        const spent = job.inside && this.levelTarget === job.target && this.level?.spent()
-        return hasArrived(campaign, job)
-            ? el("div", { className: "notice followed" },
-                "🛡️ " + name + (hasFallen(job) ? " lies fallen in " : job.inside ? " is in " : " is at ") + place,
-                ...spent ? [el("span", { className: "spent" }, "⚠️ All explored, no treasure left")] : [],
-                ...this.renderOrders(job)
-            )
-            : el("div", { className: "notice followed" },
-                "🛡️ " + name + " → " + (job.returning ? "🏰 " + campaign.castleName : place) + ", " + jobStatus(campaign, job)
-            )
-    }
-
-    /**
-     * Returns the notices of heroes waiting to enter out of sight, which stay until someone goes there
-     */
-    private renderArrivals(): HTMLElement[]
-    {
-        const { campaign, following, castle } = this
-        return campaign.jobs
-            .filter(job => hasArrived(campaign, job) && job.heroId !== following)
-            .map(job => {
-                const { kind } = overworld(campaign).patches[job.target]
-                const { name } = campaign.heroes.find(h => h.id === job.heroId)!
-                const where = hasFallen(job) ? " lies fallen in "
-                    : job.inside ? this.level?.inFight(job.heroId) ? " is fighting in " : " is in " : " is at "
-                const text = "🛡️ " + name + where + kindLabel(kind)
-                return el("div", { className: "notice" },
-                    text,
-                    ...castle && (job.way || job.inside)
-                        ? [el("button", { type: "button", onclick: () => this.follow(job.heroId) }, "Go there")]
-                        : this.renderOrders(job)
-                )
-            })
-    }
-
-    private renderNews(): HTMLElement[]
-    {
-        return this.news.map(line => el("div", { className: "notice" },
-            line,
-            el("button", {
-                type: "button",
-                className: "dismiss",
-                title: "Dismiss",
-                onclick: () => {
-                    this.news = this.news.filter(other => other !== line)
-                    this.render()
-                }
-            }, "✕")
-        ))
-    }
-
-    private renderReports(): HTMLElement | null
-    {
-        if (this.reports.length === 0)
-        {
-            return null
-        }
-        return el("section", { className: "reports" },
-            el("h3", {}, "Reports"),
-            ...this.reports.map(line => el("div", {}, line))
-        )
+        const { seed } = this.campaign
+        return headImage(this.portraits, seed, who, (seed ^ who.id) & 1 ? "head left" : "head")
     }
 }
