@@ -4,11 +4,8 @@ import {
     Color,
     HemisphereLight,
     PerspectiveCamera,
-    Plane,
-    Raycaster,
     Scene,
     Spherical,
-    Vector2,
     Vector3,
     WebGLRenderer
 } from "three"
@@ -49,7 +46,7 @@ import type PatchWorld from "../map/PatchWorld"
 import MapWorkerClient from "../worker/MapWorkerClient"
 import type { PadAction, PadInput } from "./gamepad"
 import HeroControl, { type HeroOrders, NO_ORDERS, SPRINT_SPEED } from "./heroControl"
-import KeySteer, { type KeyInput } from "./keySteer"
+import KeySteer from "./keySteer"
 import Exploration, { inUnexplored, jumpTargets } from "./exploration"
 import { nearestOfKind, safeFaceNear } from "./godFind"
 import { placeFixtures } from "./levelFixtures"
@@ -63,6 +60,7 @@ import ShotView from "../items/ShotView"
 import { loadGearSounds, playBallBurst, playCast, playCatch, playThrow, playWallHit } from "../sound/gearSounds"
 import { type Gear, GEAR_USES, type GearKind, isThrown } from "./gear"
 import LevelMonsters from "./levelMonsters"
+import ScreenOrders from "./screenOrders"
 import Shots from "./shots"
 
 const TAU = Math.PI * 2
@@ -227,28 +225,12 @@ const MIN_DISTANCE = 1.5 / LEVEL_GROWTH
 const MAX_DISTANCE = 10 / LEVEL_GROWTH
 
 /**
- * Closest the pointer gets to the hero in world units and still tells them where to look. Any closer, and the smallest
- * movement would spin them around.
- */
-const POINTER_AIM_REACH = 0.15 * FIGURE_SCALE
-
-/**
- * How far from the hero on the screen a direction of a stick or the keys points, in device coordinates of the height of
- * the view. It only needs to be far enough for a precise direction, and near enough to stay on the floor.
- */
-const SCREEN_REACH = 0.1
-
-/**
  * Longest time in seconds a single frame moves things for
  */
 const MAX_FRAME_TIME = 0.1
 
-const FLOOR = new Plane(new Vector3(0, 1, 0), 0)
-
 const hit = new Vector3()
 const forward = new Vector3()
-/** a direction on the floor, x for x and y for z */
-const way = new Vector2()
 
 /**
  * What heroes can carry into a level
@@ -278,7 +260,6 @@ const EVERYWHERE = { has: () => true }
  */
 export const FIGHT_LINGER = 3
 
-const orders: HeroOrders = { ...NO_ORDERS }
 
 /**
  * Hero in the level
@@ -449,9 +430,9 @@ export default class LevelScene
     private readonly camera: PerspectiveCamera
     private readonly view: GlowView
     private readonly controls: OrbitControls
+    /** what the player points at on the screen, as orders for the hero the view is with */
+    private readonly screenOrders: ScreenOrders
     private readonly client = new MapWorkerClient()
-    private readonly raycaster = new Raycaster()
-    private readonly pointer = new Vector2()
     private readonly lookAngles = new Spherical()
     /** ends the listening to the window */
     private readonly listening = new AbortController()
@@ -575,6 +556,7 @@ export default class LevelScene
         controls.maxDistance = MAX_DISTANCE
         controls.enableRotate = false
         this.controls = controls
+        this.screenOrders = new ScreenOrders(this.camera, canvas, () => controls.getAzimuthalAngle())
 
         this.listen(canvas)
 
@@ -1413,120 +1395,6 @@ export default class LevelScene
         return otherFace
     }
 
-    /**
-     * Returns what a controller's input tells a hero to do, with the directions turned from the screen into the world
-     */
-    private ordersOf({ moveX, moveY, aimX, aimY, dash, attack, block, use }: PadInput, { meeple }: ShownHero): HeroOrders
-    {
-        this.moveOrders(moveX, moveY, meeple.position)
-        this.stickAim(aimX, aimY, meeple.position)
-        orders.dash = dash
-        orders.attack = attack
-        orders.block = block
-        orders.use = use
-        return orders
-    }
-
-    /**
-     * Returns what keyboard and mouse tell a hero to do: to go where the keys point on the screen, and to look at the floor
-     * under the pointer
-     */
-    private keyOrders({ moveX, moveY, dash, attack, block, use, pointerX, pointerY }: KeyInput, { meeple }: ShownHero): HeroOrders
-    {
-        this.moveOrders(moveX, moveY, meeple.position)
-        orders.aimX = 0
-        orders.aimZ = 0
-        if (pointerX !== null && pointerY !== null)
-        {
-            const rect = this.element.getBoundingClientRect()
-            this.pointer.set(
-                (pointerX - rect.left) / rect.width * 2 - 1,
-                -(pointerY - rect.top) / rect.height * 2 + 1
-            )
-            this.raycaster.setFromCamera(this.pointer, this.camera)
-            if (this.raycaster.ray.intersectPlane(FLOOR, hit))
-            {
-                const dx = hit.x - meeple.position.x
-                const dz = hit.z - meeple.position.z
-                if (Math.hypot(dx, dz) > POINTER_AIM_REACH)
-                {
-                    orders.aimX = dx
-                    orders.aimZ = dz
-                }
-            }
-        }
-        orders.dash = dash
-        orders.attack = attack
-        orders.block = block
-        orders.use = use
-        return orders
-    }
-
-    /**
-     * Sets where the orders tell to look, from the right stick pointing the way on the screen
-     */
-    private stickAim(aimX: number, aimY: number, position: Vector3): void
-    {
-        orders.aimX = 0
-        orders.aimZ = 0
-        if (this.floorWay(aimX, aimY, position))
-        {
-            orders.aimX = way.x
-            orders.aimZ = way.y
-        }
-    }
-
-    /**
-     * Sets where the orders tell to go, from a direction on the screen, as fast as the stick is pushed
-     */
-    private moveOrders(moveX: number, moveY: number, position: Vector3): void
-    {
-        orders.moveX = 0
-        orders.moveZ = 0
-        if (this.floorWay(moveX, moveY, position))
-        {
-            const length = Math.hypot(moveX, moveY)
-            orders.moveX = way.x * length
-            orders.moveZ = way.y * length
-        }
-    }
-
-    /**
-     * Sets `way` to the direction on the floor that a direction on the screen points to from the given place: the floor
-     * seen that way from it. The tilted view squashes depth, so that the same angle on the floor would go beside what
-     * the stick or the keys point at.
-     *
-     * @param x         rightward on the screen
-     * @param y         downward on the screen
-     * @return whether there is a direction, false for none on the screen
-     */
-    private floorWay(x: number, y: number, position: Vector3): boolean
-    {
-        const length = Math.hypot(x, y)
-        if (length === 0)
-        {
-            return false
-        }
-        const { camera } = this
-        hit.copy(position).project(camera)
-        const reach = SCREEN_REACH / length
-        this.pointer.set(hit.x + x * reach / camera.aspect, hit.y - y * reach)
-        this.raycaster.setFromCamera(this.pointer, camera)
-        if (this.raycaster.ray.intersectPlane(FLOOR, hit))
-        {
-            way.set(hit.x - position.x, hit.z - position.z)
-        }
-        else
-        {
-            // above the horizon, so the way the camera faces will do
-            const heading = this.controls.getAzimuthalAngle()
-            const cos = Math.cos(heading), sin = Math.sin(heading)
-            way.set(x * cos + y * sin, -x * sin + y * cos)
-        }
-        way.normalize()
-        return true
-    }
-
     private updateHeroes(time: number, delta: number): void
     {
         const { steering } = this
@@ -1545,7 +1413,8 @@ export default class LevelScene
             let given: HeroOrders | null = null
             if (hero === focused)
             {
-                given = steering ? this.ordersOf(steering, hero) : this.keyOrders(this.keys.input(), hero)
+                const { position } = hero.meeple
+                given = steering ? this.screenOrders.fromPad(steering, position) : this.screenOrders.fromKeys(this.keys.input(), position)
                 aiming ||= given.aimX !== 0 || given.aimZ !== 0
             }
             this.steerHero(id, hero, given, time, delta)
