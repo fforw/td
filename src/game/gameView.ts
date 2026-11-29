@@ -10,20 +10,21 @@ import {
     type PatchKind,
     type PatchNode
 } from "./campaign"
-import { campaignLevel, gainXp, levelXp, monsterSkill } from "./campaignLevel"
+import { campaignLevel, levelXp } from "./campaignLevel"
 import { attemptSeed, levelSeed } from "../map/generateDungeon"
 import { heldItems } from "../meeple/character"
 import { MONSTER_TYPES } from "../monster/spawns"
 import {
-    carryGold, carryOut, currentGear, enterJob, enterLevel, fall, fallenToCarry, hasArrived, hasFallen, isAway, jobDays, leaveLevel,
-    loseGear, returnHome, startJob
+    carryOut, currentGear, enterJob, enterLevel, fall, fallenToCarry, hasArrived, hasFallen, isAway, jobDays, leaveLevel, returnHome,
+    startJob
 } from "./heroes"
-import { addGear, type Gear, gearName, isThrown, spendGear } from "./gear"
+import { type Gear, isThrown } from "./gear"
 import { renderGauge } from "./gauge"
 import CastleScene, { type Walker } from "./castleScene"
 import type { PadAction, PadInput } from "./gamepad"
 import type { PadTarget, Prompt } from "./gamepadControl"
 import { dayMarks } from "./journey"
+import { createLevelEnvironment } from "./levelEnvironment"
 import LevelMap from "./levelMap"
 import { KEY_HINTS, keyAction, keySlot } from "./keySteer"
 import LevelScene, { GOD_MODE, type LevelHero, type LevelMapState } from "./levelScene"
@@ -1188,29 +1189,20 @@ export default class GameView implements PadTarget
                     this.closeLevelMap()
                 }
             }
+            const environment = createLevelEnvironment(campaign, target, {
+                save: () => this.store.save(this.campaign),
+                changed: () => this.changed(),
+                report: line => this.report(line)
+            })
             this.level = new LevelScene(seed, campaign.chests[job.target] ??= {}, campaign.explored[target], {
-                moved: (id, face) => {
-                    const moved = this.campaign.jobs.find(j => j.heroId === id)
-                    if (moved?.inside)
-                    {
-                        moved.face = face
-                        this.store.save(this.campaign)
-                    }
-                },
+                ...environment,
                 left: id => this.leftLevel(id),
-                hpChanged: (id, hp) => {
-                    this.campaign.jobs.find(j => j.heroId === id)!.hp = hp
-                    this.changed()
-                },
                 fell: id => this.fell(id),
-                looted: (id, gold) => {
-                    if (gold > 0)
-                    {
-                        carryGold(this.campaign, id, gold)
-                    }
-                    this.changed()
-                },
                 exitNearChanged: () => this.render(),
+                sceneChanged: () => {
+                    this.showScene()
+                    this.render()
+                },
                 explored: explored => {
                     if (this.levelTarget !== target)
                     {
@@ -1224,54 +1216,6 @@ export default class GameView implements PadTarget
                     {
                         this.render()
                     }
-                },
-                sceneChanged: () => {
-                    this.showScene()
-                    this.render()
-                },
-                factsChanged: facts => {
-                    (this.campaign.facts ??= {})[target] = facts
-                    this.store.save(this.campaign)
-                },
-                knows: concept => !!this.campaign.concepts?.includes(concept),
-                learn: concept => {
-                    const concepts = this.campaign.concepts ??= []
-                    if (!concepts.includes(concept))
-                    {
-                        concepts.push(concept)
-                        this.store.save(this.campaign)
-                    }
-                },
-                monsterSkill: monsterSkill(campaignLevel(campaign.xp)),
-                achieve: deed => {
-                    gainXp(this.campaign, deed)
-                    this.changed()
-                },
-                gold: id => this.campaign.jobs.find(j => j.heroId === id)?.gold ?? 0,
-                pay: (id, gold) => {
-                    const paying = this.campaign.jobs.find(j => j.heroId === id)!
-                    paying.gold = (paying.gold ?? 0) - gold
-                    this.changed()
-                },
-                spendGear: (id, index) => {
-                    const hero = this.heroById(id)
-                    hero.currentGear = spendGear(hero.gear, index, currentGear(hero))
-                    this.changed()
-                },
-                // comes while the view gets rendered, which shows it anyway
-                loseGear: (id, kind, count) => {
-                    loseGear(this.heroById(id), kind, count)
-                    this.store.save(this.campaign)
-                },
-                findGear: (id, gear) => {
-                    const hero = this.heroById(id)
-                    addGear(hero.gear, gear)
-                    this.report(hero.name + " found " + gearName(gear).replace(/^1 /, "a ").toLowerCase())
-                    this.changed()
-                },
-                pickGear: (id, index) => {
-                    this.heroById(id).currentGear = index
-                    this.changed()
                 }
             })
             this.level.setFacts(campaign.facts?.[target] ?? [])
