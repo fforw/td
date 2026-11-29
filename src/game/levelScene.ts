@@ -51,10 +51,10 @@ import Exploration, { inUnexplored, jumpTargets } from "./exploration"
 import { nearestOfKind, safeFaceNear } from "./godFind"
 import { placeFixtures } from "./levelFixtures"
 import { randomLook } from "../meeple/look"
-import { placeShot, type Shot, SHOTS } from "../scene/sceneCamera"
+import SceneFraming from "../scene/sceneFraming"
 import ScenePlayer, { type ActorRole, type SceneWorld, type Ware } from "../scene/script"
 import SceneStage, { ACT_TIME } from "../scene/stage"
-import { placeStranger, STRANGER_REACH, type StrangerSpot, TALK_DISTANCE } from "../scene/stranger"
+import { placeStranger, STRANGER_REACH, type StrangerSpot } from "../scene/stranger"
 import { POTION_TIME, traderScript } from "../scene/trader"
 import ShotView from "../items/ShotView"
 import { loadGearSounds, playBallBurst, playCast, playCatch, playThrow, playWallHit } from "../sound/gearSounds"
@@ -173,22 +173,6 @@ const WALL_STOP = 0.5
  * What the trader of a level offers
  */
 const TRADER_WARES: readonly Ware[] = ["healing", "speed", "strength", "map"]
-
-/**
- * Height in world units of the tail of a speech bubble, a little above the heads
- */
-const BUBBLE_HEIGHT = 0.36 * FIGURE_SCALE
-
-/**
- * Directions tried around the stranger for the mark of the hero in a scene, for all shots to see both from inside the
- * room
- */
-const MARK_TRIES = 16
-
-/**
- * Shares of its distance a shot gets pulled in to, for the camera to stay on the near side of the walls
- */
-const SHOT_PULLS = [1, 0.75, 0.5, 0.25, 0]
 
 /**
  * Radians the head of a meeple who shakes it turns to each side
@@ -473,15 +457,14 @@ export default class LevelScene
     /** null for a level without one */
     private strangerSpot: StrangerSpot | null = null
     private stranger: Meeple | null = null
+    /** null until the level is there */
+    private framing: SceneFraming | null = null
     /** the scene going on, null without one */
     private playing: Playing | null = null
     /** what scenes found out or decided, see setFacts() */
     private readonly facts = new Set<string>()
     /** TEMP god mode: the map shows everything, see LevelMapState */
     revealed = false
-    private readonly sceneTarget = new Vector3()
-    /** the shot of the scene, pulled in where walls are in the way */
-    private readonly pulledShot: Shot = { ...SHOTS.two }
 
     /** every face that can be walked on */
     private floorSet: ReadonlySet<number> = new Set()
@@ -585,6 +568,7 @@ export default class LevelScene
         // those found before gained their experience then
         this.roomsFound = level.rooms.map(faces => faces.some(face => exploration.has(face)))
         const chests = this.addChests(level, meshes, seed)
+        this.framing = new SceneFraming(this.camera, meshes.world, this.solidWalls!, this.floorWalls!)
 
         // the stranger takes one more
         const crowd = new MeepleCrowd(MAX_HEROES + 1, LEVEL_MEEPLE_SCALE)
@@ -1042,7 +1026,11 @@ export default class LevelScene
         const { meeple } = hero
         // nobody buys a map twice
         const script = traderScript(TRADER_WARES.filter(ware => ware !== "map" || !this.facts.has(CHARTED)))
-        this.findMark(meeple.position, script.left)
+        const spot = this.framing!.findMark(
+            meeple.position,
+            { face: this.strangerSpot!.face, x: stranger.position.x, z: stranger.position.z },
+            script.left
+        )
         hero.face = spot.face
         meeple.position.set(spot.x, 0, spot.z)
         meeple.walking = false
@@ -1066,73 +1054,8 @@ export default class LevelScene
         this.playing = { stage, left: script.left, heroId: id, hero, other: stranger, otherFacing: stranger.facing }
         this.controls.enabled = false
         // for the first bubble to be in the right place
-        this.placeSceneCamera(meeple.position, stranger.position, script.left, stage.shot)
+        this.framing!.place(meeple.position, stranger.position, script.left, stage.shot)
         this.environment.sceneChanged()
-    }
-
-    /**
-     * Finds the mark of the hero in the scene with the stranger, at the talking distance from them, as close to the way
-     * the hero came from as it can be with all shots seeing both from inside the room, and puts it into spot
-     */
-    private findMark(from: Vector3, left: ActorRole): void
-    {
-        const { position } = this.stranger!
-        const start = Math.atan2(from.x - position.x, from.z - position.z) || 0
-        const mark = new Vector3()
-        let fallback: FloorSpot | null = null
-        for (let i = 0; i < MARK_TRIES; i++)
-        {
-            // 0, 1, -1, 2, -2, ...
-            const step = (i + 1 >> 1) * (i % 2 ? 1 : -1)
-            const angle = start + step * TAU / MARK_TRIES
-            spot.face = this.strangerSpot!.face
-            spot.x = position.x
-            spot.z = position.z
-            moveOnFloor(this.meshes!.world, this.solidWalls!, spot, Math.sin(angle) * TALK_DISTANCE, Math.cos(angle) * TALK_DISTANCE)
-            if (Math.hypot(spot.x - position.x, spot.z - position.z) < TALK_DISTANCE * 0.9)
-            {
-                continue
-            }
-            fallback ??= { ...spot }
-            mark.set(spot.x, 0, spot.z)
-            if (Object.values(SHOTS).every(shot => this.shotSees(mark, position, left, shot)))
-            {
-                return
-            }
-        }
-        if (fallback)
-        {
-            Object.assign(spot, fallback)
-        }
-    }
-
-    /**
-     * Returns whether the camera of a shot sees both actors without a wall in the way, and places it
-     */
-    private shotSees(a: Vector3, b: Vector3, left: ActorRole, shot: Shot): boolean
-    {
-        const { camera, sceneTarget } = this
-        const walls = this.floorWalls!
-        placeShot(a, b, left, shot, camera.position, sceneTarget)
-        const { x, z } = camera.position
-        return seesAcross(walls, a.x, a.z, x, z) && seesAcross(walls, b.x, b.z, x, z)
-    }
-
-    /**
-     * Places the camera for a shot, pulled in toward the actors as far as it takes for no wall to be in the way
-     */
-    private placeSceneCamera(a: Vector3, b: Vector3, left: ActorRole, shot: Shot): void
-    {
-        const pulled = Object.assign(this.pulledShot, shot)
-        for (const pull of SHOT_PULLS)
-        {
-            pulled.back = shot.back * pull
-            if (this.shotSees(a, b, left, pulled))
-            {
-                break
-            }
-        }
-        this.camera.lookAt(this.sceneTarget)
     }
 
     /**
@@ -1182,10 +1105,7 @@ export default class LevelScene
             return null
         }
         const meeple = actor === "a" ? playing.hero.meeple : playing.other
-        // the camera might have moved since the last frame
-        this.camera.updateMatrixWorld()
-        hit.copy(meeple.position).setY(BUBBLE_HEIGHT).project(this.camera)
-        return [(hit.x + 1) / 2, (1 - hit.y) / 2]
+        return this.framing!.bubbleAt(meeple.position)
     }
 
     /**
@@ -1247,7 +1167,7 @@ export default class LevelScene
         if (this.playing)
         {
             const { meshes } = this
-            this.placeSceneCamera(hero.meeple.position, other.position, left, stage.shot)
+            this.framing!.place(hero.meeple.position, other.position, left, stage.shot)
             const space = meshes!.near.spaceOf.get(hero.face)
             updateWallCut(meshes!.cut, space ? [space] : [], delta)
             if (hero.lightOn)
