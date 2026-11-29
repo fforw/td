@@ -1,4 +1,3 @@
-import Prando from "prando"
 import {
     ACESFilmicToneMapping,
     Color,
@@ -11,57 +10,41 @@ import {
 } from "three"
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 import { faceCenter } from "../map/dungeonLights"
-import { entranceRoom, EXIT_HALF_SIZE, EXIT_REACH, findRoomRoles, type LevelExit } from "../map/dungeonRoles"
-import { createFloorWalls, entranceFace, type FloorSpot, type FloorWalls, moveOnFloor, seesAcross } from "../map/dungeonWays"
-import { findFireRoom, type FireRoom, SWITCH_REACH } from "../map/fireRoom"
-import { fixtureSegments } from "../map/fixtures"
+import { EXIT_REACH, type LevelExit } from "../map/dungeonRoles"
+import { type FloorSpot, moveOnFloor, seesAcross } from "../map/dungeonWays"
+import { SWITCH_REACH } from "../map/fireRoom"
 import { DUNGEON_HEIGHT, DUNGEON_WIDTH, type DungeonLevel } from "../map/generateDungeon"
 import { actionDuration, itemAnimation } from "../items/itemAnimation"
 import { loadItems } from "../items/itemSprite"
 import { strSprintTime } from "../meeple/character"
-import MeepleCrowd, { LEVEL_MEEPLE_SCALE, type Meeple, MEEPLE_MODELS, type MeepleLook, walkSpeedMultiplier } from "../meeple/Meeple3D"
+import { LEVEL_MEEPLE_SCALE, type Meeple, MEEPLE_MODELS, type MeepleLook, walkSpeedMultiplier } from "../meeple/Meeple3D"
 import { FIGURE_SCALE, LEVEL_GROWTH } from "../meeple/figureScale"
 import { HERO_RADIUS, type Monster, type MonsterKind, NOTICE_DISTANCE, type Prey } from "../monster/monsters"
 import { BOUNCE, fadeShove } from "../monster/shove"
-import { planSpawns } from "../monster/spawns"
 import type { Deed } from "./campaignLevel"
-import FireHazard from "../monster/fireHazard"
-import FireRain from "../monster/fireRain"
-import { createLevelMeshes, type LevelMeshes } from "../render/dungeonLevel"
 import { updateWallCut } from "../render/wallCut"
-import LevelSound from "../sound/LevelSound"
 import { EffectVoices, loadEffect, playEffect } from "../sound/effects"
 import { loadFightSounds, playBlow, playHurt } from "../sound/fightSounds"
-import { mixer } from "../sound/mixer"
-import SoundSpaces from "../sound/soundSpaces"
 import GlowView from "../render/glowView"
 import HeroMarks, { SLASH_OUTER, SLASH_WIDTH } from "../render/heroMarks"
 import { flickerHeroLight, flickerLights, heroBurn, hideHeroLight, moveHeroLight, updateLightField } from "../render/dungeonLighting"
 import { FACE_SIZE, loadModels, pixelRatio } from "../render/scene3d"
-import { createExitMeshes } from "../render/exitMeshes"
-import SwitchView from "../render/SwitchView"
-import ChestHoard, { type Chest, CHEST_HALF_DEPTH, CHEST_HALF_WIDTH, type ChestSpot, COIN_VALUE, type OpenedChests } from "../treasure/chests"
-import TreasureView from "../treasure/TreasureView"
+import { type Chest, COIN_VALUE, type OpenedChests } from "../treasure/chests"
 import type PatchWorld from "../map/PatchWorld"
 import MapWorkerClient from "../worker/MapWorkerClient"
 import type { PadAction, PadInput } from "./gamepad"
 import HeroControl, { type HeroOrders, NO_ORDERS, SPRINT_SPEED } from "./heroControl"
 import KeySteer from "./keySteer"
-import Exploration, { inUnexplored, jumpTargets } from "./exploration"
+import Exploration, { jumpTargets } from "./exploration"
 import { nearestOfKind, safeFaceNear } from "./godFind"
-import { placeFixtures } from "./levelFixtures"
-import { randomLook } from "../meeple/look"
-import SceneFraming from "../scene/sceneFraming"
 import ScenePlayer, { type ActorRole, type SceneWorld, type Ware } from "../scene/script"
 import SceneStage, { ACT_TIME } from "../scene/stage"
-import { placeStranger, STRANGER_REACH, type StrangerSpot } from "../scene/stranger"
+import { STRANGER_REACH } from "../scene/stranger"
 import { POTION_TIME, traderScript } from "../scene/trader"
-import ShotView from "../items/ShotView"
 import { loadGearSounds, playBallBurst, playCast, playCatch, playThrow, playWallHit } from "../sound/gearSounds"
 import { type Gear, GEAR_USES, type GearKind, isThrown } from "./gear"
-import LevelMonsters from "./levelMonsters"
 import ScreenOrders from "./screenOrders"
-import Shots from "./shots"
+import LoadedLevel from "./loadedLevel"
 
 const TAU = Math.PI * 2
 const DEG2RAD_FACTOR = TAU / 360;
@@ -112,17 +95,7 @@ const PICK_UP_GAP = 0.08
  */
 const PICK_UP_RATES = [-5, -3, 0, 2, 4].map(semitones => 2 ** (semitones / 12))
 
-/**
- * How far around them in world units a hero gets to know the floor they can see
- */
-const VISIT_REACH = 2.5
-
 const AMBIENT = 0.2
-
-/**
- * Most heroes in one level
- */
-const MAX_HEROES = 16
 
 /**
  * Walking speed in world units per second for a meeple with a walk speed multiplier of 1
@@ -143,11 +116,6 @@ const AIM_TURN_LAG = 0.06
  * Color of a hero where a wall hides them
  */
 const HERO_SILHOUETTE = new Color("#b8ccf4")
-
-/**
- * Room a meeple needs around it on the floor, in world units
- */
-const ROOM_AROUND = HERO_RADIUS
 
 /**
  * Hit points a sword takes
@@ -189,11 +157,6 @@ const SHAKES = 3
  */
 const HURT_FLASH = [{ filter: "sepia(1) saturate(5) hue-rotate(-50deg)" }, { filter: "none" }]
 const HURT_FLASH_TIME = 250
-
-/**
- * Added to the seed of a level for the coins of its chests, to not get the same numbers as its cuboids
- */
-const COIN_SEED = 0x7c3a
 
 const CAMERA_ANGLE = 34
 const CAMERA_DISTANCE = 4.5 / LEVEL_GROWTH
@@ -423,51 +386,16 @@ export default class LevelScene
     private readonly pickUpSound = new EffectVoices(PICK_UP_SOUND, PICK_UP_VOICES, PICK_UP_GAP)
 
     /** null until the level is there */
-    private level: DungeonLevel | null = null
-    private meshes: LevelMeshes | null = null
-    private floorWalls: FloorWalls | null = null
-    /** the walls with the chests, which are in the way without keeping anyone from seeing past them */
-    private solidWalls: FloorWalls | null = null
-    private chests: ChestHoard | null = null
-    private treasure: TreasureView | null = null
-    private shots: Shots | null = null
-    private shotView: ShotView | null = null
-    private exits: LevelExit[] = []
-    private sound: LevelSound | null = null
+    private loaded: LoadedLevel | null = null
     /** the hero the view is with was close enough to take an exit in the last frame */
     private atExit = false
-    private crowd: MeepleCrowd | null = null
-    private horde: LevelMonsters | null = null
-    /** null for a level without one */
-    private fireRoom: FireRoom | null = null
-    private hazard: FireHazard | null = null
-    private readonly hazardFire = new FireRain({
-        sees: (x0, z0, x1, z1) => seesAcross(this.floorWalls!, x0, z0, x1, z1),
-        // the walls are checked when the lines are laid out
-        wallDistance: () => Infinity
-    })
-    private lever: SwitchView | null = null
     private readonly marks = new HeroMarks()
-    private slots: number[] = []
-    private entrance = 0
-    /** null until the level is there */
-    private exploration: Exploration | null = null
-    /** rooms of the level a hero has seen any of, by index */
-    private roomsFound: boolean[] = []
-    /** null for a level without one */
-    private strangerSpot: StrangerSpot | null = null
-    private stranger: Meeple | null = null
-    /** null until the level is there */
-    private framing: SceneFraming | null = null
     /** the scene going on, null without one */
     private playing: Playing | null = null
     /** what scenes found out or decided, see setFacts() */
     private readonly facts = new Set<string>()
     /** TEMP god mode: the map shows everything, see LevelMapState */
     revealed = false
-
-    /** every face that can be walked on */
-    private floorSet: ReadonlySet<number> = new Set()
 
     private heroes: LevelHero[] = []
     private readonly shown = new Map<number, ShownHero>()
@@ -555,174 +483,13 @@ export default class LevelScene
 
     private addLevel(level: DungeonLevel, seed: number): void
     {
-        const meshes = createLevelMeshes(level)
-        this.level = level
-        this.meshes = meshes
-        this.floorWalls = createFloorWalls(meshes.segments, ROOM_AROUND)
-        this.scene.add(...meshes.meshes)
-        this.slots = level.patches.map((_, slot) => slot)
-        this.entrance = entranceFace(meshes.world, level)
-        this.floorSet = new Set([...level.rooms.flat(), ...level.corridors.flatMap(({ faces }) => faces)])
-        const exploration = new Exploration(meshes.world, this.slots, this.explored)
-        this.exploration = exploration
-        // those found before gained their experience then
-        this.roomsFound = level.rooms.map(faces => faces.some(face => exploration.has(face)))
-        const chests = this.addChests(level, meshes, seed)
-        this.framing = new SceneFraming(this.camera, meshes.world, this.solidWalls!, this.floorWalls!)
-
-        // the stranger takes one more
-        const crowd = new MeepleCrowd(MAX_HEROES + 1, LEVEL_MEEPLE_SCALE)
-        crowd.showSilhouettes()
-        crowd.setLightField(meshes.field)
-        this.scene.add(crowd.group, this.marks.group)
-        this.crowd = crowd
-        this.addStranger(level, meshes, seed)
-        this.addFireRoom(level, meshes, seed)
-        this.addMonsters(level, meshes, seed, chests)
-        this.addShots(level, meshes)
-        this.addSound(level, meshes, seed)
-
+        const { scene, environment } = this
+        const loaded = new LoadedLevel(level, seed, scene, this.camera, this.opened, this.explored, this.facts.has(FIRE_OFF), environment.monsterSkill)
+        scene.add(this.marks.group)
+        loaded.sound.setRunning(this.running)
+        this.loaded = loaded
         this.setHeroes(this.heroes)
         this.client.terminate()
-    }
-
-    private addSound({ rooms, corridors }: DungeonLevel, { world }: LevelMeshes, seed: number): void
-    {
-        const center = (face: number): [number, number] => faceCenter(world, face)
-        const middles = rooms.map(faces => {
-            let x = 0, z = 0
-            for (const face of faces)
-            {
-                const [fx, fz] = center(face)
-                x += fx
-                z += fz
-            }
-            return [x / faces.length, z / faces.length] as const
-        })
-        this.sound = new LevelSound(mixer(), new SoundSpaces(rooms, corridors, center), middles, seed)
-        this.sound.setRunning(this.running)
-    }
-
-    /**
-     * Puts the chests into the level
-     *
-     * @returns the walls of the level with the chests, for whatever has to go around them
-     */
-    private addChests(level: DungeonLevel, { world, segments, field }: LevelMeshes, seed: number): Float64Array
-    {
-        const { exits, chests: spots } = placeFixtures(level, world, segments, seed)
-        this.exits = exits
-        this.scene.add(createExitMeshes(exits, field))
-
-        const solid = Float64Array.of(
-            ...segments,
-            ...fixtureSegments(spots, CHEST_HALF_WIDTH, CHEST_HALF_DEPTH),
-            ...fixtureSegments(exits, EXIT_HALF_SIZE, EXIT_HALF_SIZE)
-        )
-        this.solidWalls = createFloorWalls(solid, ROOM_AROUND)
-        const chests = new ChestHoard(spots, seed + COIN_SEED, (chest, dx, dz) => this.coinLanding(chest, dx, dz), this.opened)
-        const treasure = new TreasureView(chests.chests, field)
-        this.scene.add(treasure.group)
-        this.chests = chests
-        this.treasure = treasure
-        return solid
-    }
-
-    /**
-     * Returns where a coin ends up on its way from the front of a chest, which is a place a hero can get to
-     */
-    private coinLanding({ face, x, z, facing }: ChestSpot, dx: number, dz: number): [number, number]
-    {
-        const front = CHEST_HALF_DEPTH + ROOM_AROUND * 1.1
-        spot.face = face
-        spot.x = x + Math.sin(facing) * front
-        spot.z = z + Math.cos(facing) * front
-        moveOnFloor(this.meshes!.world, this.solidWalls!, spot, dx, dz)
-        return [spot.x, spot.z]
-    }
-
-    /**
-     * Puts the stranger of the level in the middle of a room
-     */
-    private addStranger({ rooms, corridors }: DungeonLevel, { world }: LevelMeshes, seed: number): void
-    {
-        const spot = placeStranger(rooms, entranceRoom(rooms, corridors), face => faceCenter(world, face), seed)
-        this.strangerSpot = spot
-        if (!spot)
-        {
-            return
-        }
-        const [x, z] = faceCenter(world, spot.face)
-        const stranger: Meeple = {
-            position: new Vector3(x, 0, z),
-            facing: 0,
-            look: { ...randomLook(), moustache: true },
-            phase: seed,
-            name: "",
-            gait: 0.5,
-            walking: false
-        }
-        this.crowd!.add(stranger)
-        this.stranger = stranger
-    }
-
-    /**
-     * Puts the fire and the switch for it into the fire room of the level. It isn't the room of the stranger, who gets to talk
-     * in peace.
-     */
-    private addFireRoom(level: DungeonLevel, { world, segments, field }: LevelMeshes, seed: number): void
-    {
-        const room = findFireRoom(level, world, segments, seed, new Set(this.strangerSpot ? [this.strangerSpot.room] : []))
-        this.fireRoom = room
-        if (!room)
-        {
-            return
-        }
-        this.hazard = new FireHazard(room, new Set(level.rooms[room.room]), this.hazardFire)
-        this.lever = new SwitchView(room.lever, field)
-        this.scene.add(this.lever.group)
-        if (this.facts.has(FIRE_OFF))
-        {
-            this.hazard.switchOff()
-            this.lever.toggle(true)
-        }
-    }
-
-    private addMonsters({ rooms, corridors }: DungeonLevel, meshes: LevelMeshes, seed: number, solid: Float64Array): void
-    {
-        // nothing in the room the heroes come in by, nor in those nobody can get to
-        const { depths, mainPath } = findRoomRoles(rooms, corridors)
-        const closed = new Set(depths.flatMap((depth, room) => depth === Infinity ? [room] : []))
-        closed.add(mainPath[mainPath.length - 1])
-        if (this.strangerSpot)
-        {
-            // the stranger gets to talk in peace
-            closed.add(this.strangerSpot.room)
-        }
-        const plan = planSpawns({ rooms, closed, limited: new Set(this.fireRoom ? [this.fireRoom.room] : []) }, new Prando(seed))
-        // the plan is the same for the seed, and those on known floor get left out of it
-        const spawns = inUnexplored(plan.flatMap(({ spawns }) => spawns), this.exploration!)
-        const horde = new LevelMonsters(meshes, spawns, this.solidWalls!, this.floorWalls!, solid, this.hazardFire, this.environment.monsterSkill)
-        this.scene.add(...horde.groups)
-        this.horde = horde
-    }
-
-    /**
-     * Gets ready for what heroes throw and shoot, which flies over chests like the flying monsters
-     */
-    private addShots({ rooms, corridors }: DungeonLevel, { world, field }: LevelMeshes): void
-    {
-        const seeing = this.floorWalls!
-        const spaces = new Map<number, number>()
-        rooms.forEach((faces, index) => faces.forEach(face => spaces.set(face, index)))
-        corridors.forEach(({ faces }, index) => faces.forEach(face => spaces.set(face, rooms.length + index)))
-        this.shots = new Shots({
-            sees: (x0, z0, x1, z1) => seesAcross(seeing, x0, z0, x1, z1),
-            move: (shot, dx, dz) => moveOnFloor(world, seeing, shot, dx, dz),
-            spaceOf: face => spaces.get(face) ?? -1
-        })
-        this.shotView = new ShotView(field)
-        this.scene.add(this.shotView.group)
     }
 
     /**
@@ -731,11 +498,12 @@ export default class LevelScene
     setHeroes(heroes: LevelHero[]): void
     {
         this.heroes = heroes
-        const { crowd, shown, meshes } = this
-        if (!crowd || !meshes)
+        const { loaded, shown } = this
+        if (!loaded)
         {
             return
         }
+        const { crowd, meshes } = loaded
         for (const [id, { meeple }] of shown)
         {
             if (!heroes.some(hero => hero.id === id))
@@ -743,13 +511,13 @@ export default class LevelScene
                 crowd.remove(meeple)
                 shown.delete(id)
                 // what they didn't pick up stays behind
-                for (const [kind, count] of this.shots?.lose(id) ?? [])
+                for (const [kind, count] of loaded.shots.lose(id))
                 {
                     this.environment.loseGear(id, kind, count)
                 }
             }
         }
-        for (const { id, look, gait, dex, str, face = this.entrance, hp, maxHp, gear, currentGear, ...held } of heroes)
+        for (const { id, look, gait, dex, str, face = loaded.entrance, hp, maxHp, gear, currentGear, ...held } of heroes)
         {
             const known = shown.get(id)
             if (known)
@@ -877,7 +645,7 @@ export default class LevelScene
      */
     gearOut(id: number, kind: GearKind): number
     {
-        return this.shots?.outOf(id, kind) ?? 0
+        return this.loaded?.shots.outOf(id, kind) ?? 0
     }
 
     /**
@@ -898,11 +666,11 @@ export default class LevelScene
     /**
      * Has a hero throw or shoot their piece of gear in use where they look
      */
-    private useGear(id: number, hero: ShownHero): void
+    private useGear(loaded: LoadedLevel, id: number, hero: ShownHero): void
     {
-        const { shots } = this
+        const { shots } = loaded
         const piece = hero.gear[hero.currentGear]
-        if (!shots || !piece || this.gearLeft(id) <= 0)
+        if (!piece || this.gearLeft(id) <= 0)
         {
             return
         }
@@ -912,7 +680,7 @@ export default class LevelScene
         // from the hand, unless that is in a wall
         const { x, z } = meeple.position
         const handX = x + dirX * HERO_RADIUS, handZ = z + dirZ * HERO_RADIUS
-        const inHand = seesAcross(this.floorWalls!, x, z, handX, handZ)
+        const inHand = seesAcross(loaded.floorWalls, x, z, handX, handZ)
         spot.face = hero.face
         spot.x = inHand ? handX : x
         spot.z = inHand ? handZ : z
@@ -949,10 +717,11 @@ export default class LevelScene
         }
         // the hero smites, whether there is anything to smite or not
         playEffect(SMITE_SOUND)
-        const room = this.level?.rooms.find(faces => faces.includes(hero.face))
+        const { loaded } = this
+        const room = loaded?.roomOf(hero.face)
         if (room)
         {
-            this.horde?.monsters.smiteOn(new Set(room))
+            loaded!.horde.monsters.smiteOn(new Set(room))
         }
     }
 
@@ -972,18 +741,19 @@ export default class LevelScene
             hero.lightOn = !hero.lightOn
             hero.lightBurnt = 0
         }
-        else if (action === "confirm")
+        else if (action === "confirm" && this.loaded)
         {
-            const chest = this.chestNear(hero)
+            const { loaded } = this
+            const chest = this.chestNear(loaded, hero)
             if (chest)
             {
-                this.chests!.open(chest, performance.now() / 1000)
+                loaded.chests.open(chest, performance.now() / 1000)
                 this.environment.looted(this.focus!, 0)
             }
             else if (this.nearSwitch(this.focus!))
             {
-                this.hazard!.switchOff()
-                this.lever!.toggle()
+                loaded.hazard!.switchOff()
+                loaded.lever!.toggle()
                 playEffect(SWITCH_SOUND)
                 this.addFact(FIRE_OFF)
             }
@@ -1004,7 +774,7 @@ export default class LevelScene
     nearStranger(id: number): boolean
     {
         const hero = this.shown.get(id)
-        const { stranger } = this
+        const stranger = this.loaded?.stranger
         return !!hero && !!stranger && hero.hp > 0 && !this.playing && !this.inFight(id) &&
             Math.hypot(stranger.position.x - hero.meeple.position.x, stranger.position.z - hero.meeple.position.z) <= STRANGER_REACH
     }
@@ -1022,13 +792,13 @@ export default class LevelScene
      */
     private startScene(id: number, hero: ShownHero): void
     {
-        const stranger = this.stranger!
+        const { stranger, strangerSpot, framing } = this.loaded!
         const { meeple } = hero
         // nobody buys a map twice
         const script = traderScript(TRADER_WARES.filter(ware => ware !== "map" || !this.facts.has(CHARTED)))
-        const spot = this.framing!.findMark(
+        const spot = framing.findMark(
             meeple.position,
-            { face: this.strangerSpot!.face, x: stranger.position.x, z: stranger.position.z },
+            { face: strangerSpot!.face, x: stranger!.position.x, z: stranger!.position.z },
             script.left
         )
         hero.face = spot.face
@@ -1037,8 +807,9 @@ export default class LevelScene
         meeple.leftReady = false
         hero.steered = false
         hero.strikeAt = null
-        meeple.facing = Math.atan2(stranger.position.x - spot.x, stranger.position.z - spot.z)
-        stranger.facing = Math.atan2(spot.x - stranger.position.x, spot.z - stranger.position.z)
+        const other = stranger!
+        meeple.facing = Math.atan2(other.position.x - spot.x, other.position.z - spot.z)
+        other.facing = Math.atan2(spot.x - other.position.x, spot.z - other.position.z)
         this.environment.moved(id, hero.face)
 
         const world: SceneWorld = {
@@ -1051,10 +822,10 @@ export default class LevelScene
             setFact: name => this.addFact(name)
         }
         const stage = new SceneStage(new ScenePlayer(script, world), () => this.sceneChanged())
-        this.playing = { stage, left: script.left, heroId: id, hero, other: stranger, otherFacing: stranger.facing }
+        this.playing = { stage, left: script.left, heroId: id, hero, other, otherFacing: other.facing }
         this.controls.enabled = false
         // for the first bubble to be in the right place
-        this.framing!.place(meeple.position, stranger.position, script.left, stage.shot)
+        framing.place(meeple.position, other.position, script.left, stage.shot)
         this.environment.sceneChanged()
     }
 
@@ -1105,7 +876,7 @@ export default class LevelScene
             return null
         }
         const meeple = actor === "a" ? playing.hero.meeple : playing.other
-        return this.framing!.bubbleAt(meeple.position)
+        return this.loaded!.framing.bubbleAt(meeple.position)
     }
 
     /**
@@ -1151,7 +922,7 @@ export default class LevelScene
     /**
      * Moves the actors of the scene and the camera, while the rest of the level stands still
      */
-    private updateScene(time: number, delta: number): void
+    private updateScene(loaded: LoadedLevel, time: number, delta: number): void
     {
         const { stage, left, hero, other, otherFacing } = this.playing!
         stage.update(delta)
@@ -1166,17 +937,17 @@ export default class LevelScene
         // the scene might have ended with the update
         if (this.playing)
         {
-            const { meshes } = this
-            this.framing!.place(hero.meeple.position, other.position, left, stage.shot)
-            const space = meshes!.near.spaceOf.get(hero.face)
-            updateWallCut(meshes!.cut, space ? [space] : [], delta)
+            const { meshes } = loaded
+            loaded.framing.place(hero.meeple.position, other.position, left, stage.shot)
+            const space = meshes.near.spaceOf.get(hero.face)
+            updateWallCut(meshes.cut, space ? [space] : [], delta)
             if (hero.lightOn)
             {
-                moveHeroLight(meshes!.field, meshes!.segments, hero.meeple.position.x, hero.meeple.position.z)
-                flickerHeroLight(meshes!.field, time, heroBurn(hero.lightBurnt))
+                moveHeroLight(meshes.field, meshes.segments, hero.meeple.position.x, hero.meeple.position.z)
+                flickerHeroLight(meshes.field, time, heroBurn(hero.lightBurnt))
             }
         }
-        this.crowd?.update(this.camera, time)
+        loaded.crowd.update(this.camera, time)
     }
 
     /**
@@ -1185,7 +956,7 @@ export default class LevelScene
     nearExit(id: number): boolean
     {
         const hero = this.shown.get(id)
-        return !!hero && hero.hp > 0 && this.exits.some(({ x, z }) => Math.hypot(x - hero.meeple.position.x, z - hero.meeple.position.z) <= EXIT_REACH)
+        return !!hero && hero.hp > 0 && !!this.loaded?.exits.some(({ x, z }) => Math.hypot(x - hero.meeple.position.x, z - hero.meeple.position.z) <= EXIT_REACH)
     }
 
     /**
@@ -1194,7 +965,7 @@ export default class LevelScene
     nearChest(id: number): boolean
     {
         const hero = this.shown.get(id)
-        return !!hero && hero.hp > 0 && !!this.chestNear(hero)
+        return !!hero && hero.hp > 0 && !!this.loaded && !!this.chestNear(this.loaded, hero)
     }
 
     /**
@@ -1203,7 +974,7 @@ export default class LevelScene
     nearSwitch(id: number): boolean
     {
         const hero = this.shown.get(id)
-        const { hazard, fireRoom, level } = this
+        const { hazard, fireRoom, level } = this.loaded ?? {}
         if (!hero || hero.hp === 0 || !hazard?.on || !fireRoom || !level!.rooms[fireRoom.room].includes(hero.face))
         {
             return false
@@ -1215,11 +986,10 @@ export default class LevelScene
     /**
      * Returns the closed chest a hero can open, in reach and in the same room
      */
-    private chestNear(hero: ShownHero): Chest | null
+    private chestNear(loaded: LoadedLevel, hero: ShownHero): Chest | null
     {
         const { position } = hero.meeple
-        const room = this.level?.rooms.find(faces => faces.includes(hero.face)) ?? []
-        return this.chests?.closedNear(position.x, position.z, new Set(room)) ?? null
+        return loaded.chests.closedNear(position.x, position.z, new Set(loaded.roomOf(hero.face) ?? []))
     }
 
     /**
@@ -1227,17 +997,17 @@ export default class LevelScene
      *
      * @param given     their orders, null for a hero nobody steers
      */
-    private steerHero(id: number, hero: ShownHero, given: HeroOrders | null, time: number, delta: number): void
+    private steerHero(loaded: LoadedLevel, id: number, hero: ShownHero, given: HeroOrders | null, time: number, delta: number): void
     {
         const { meeple, control } = hero
         const attacks = control.update(given ?? NO_ORDERS, delta, meeple.facing)
         if (given?.use && control.readyToUse)
         {
-            this.useGear(id, hero)
+            this.useGear(loaded, id, hero)
         }
         if (attacks)
         {
-            this.crowd!.act(meeple, 0)
+            loaded.crowd.act(meeple, 0)
             // comes with the blade, after it has been drawn back
             hero.strikeAt = time + itemAnimation(meeple.item!).action.steps[0].transition.duration
             this.marks.slash(hero.strikeAt)
@@ -1259,7 +1029,7 @@ export default class LevelScene
             dz += control.velocityZ * speed
         }
         const { x, z } = position
-        const otherFace = (dx !== 0 || dz !== 0) && this.moveHero(hero, dx, dz)
+        const otherFace = (dx !== 0 || dz !== 0) && this.moveHero(loaded, hero, dx, dz)
         prey.vx = delta > 0 ? (position.x - x) / delta : 0
         prey.vz = delta > 0 ? (position.z - z) / delta : 0
         // a wall ends a dash, and they bounce off it with what it stopped
@@ -1302,20 +1072,20 @@ export default class LevelScene
      *
      * @return whether they got onto another face
      */
-    private moveHero(hero: ShownHero, dx: number, dz: number): boolean
+    private moveHero({ meshes, solidWalls }: LoadedLevel, hero: ShownHero, dx: number, dz: number): boolean
     {
         const { position } = hero.meeple
         spot.face = hero.face
         spot.x = position.x
         spot.z = position.z
-        moveOnFloor(this.meshes!.world, this.solidWalls!, spot, dx, dz)
+        moveOnFloor(meshes.world, solidWalls, spot, dx, dz)
         position.set(spot.x, 0, spot.z)
         const otherFace = spot.face !== hero.face
         hero.face = spot.face
         return otherFace
     }
 
-    private updateHeroes(time: number, delta: number): void
+    private updateHeroes(loaded: LoadedLevel, time: number, delta: number): void
     {
         const { steering } = this
         this.steering = null
@@ -1337,12 +1107,12 @@ export default class LevelScene
                 given = steering ? this.screenOrders.fromPad(steering, position) : this.screenOrders.fromKeys(this.keys.input(), position)
                 aiming ||= given.aimX !== 0 || given.aimZ !== 0
             }
-            this.steerHero(id, hero, given, time, delta)
+            this.steerHero(loaded, id, hero, given, time, delta)
         }
-        this.updateExploration()
-        this.updateMonsters(time, delta)
-        this.updateTreasure(time)
-        this.crowd?.update(this.camera, time)
+        this.updateExploration(loaded)
+        this.updateMonsters(loaded, time, delta)
+        this.updateTreasure(loaded, time)
+        loaded.crowd.update(this.camera, time)
 
         if (focused)
         {
@@ -1360,7 +1130,7 @@ export default class LevelScene
     /**
      * Has the heroes get to know the floor around them whenever they got to another face
      */
-    private updateExploration(): void
+    private updateExploration(loaded: LoadedLevel): void
     {
         let changed = false
         for (const hero of this.shown.values())
@@ -1369,69 +1139,18 @@ export default class LevelScene
             if (face !== hero.visitedFrom)
             {
                 hero.visitedFrom = face
-                changed = this.visitAround(face, hero.meeple.position.x, hero.meeple.position.z) || changed
+                changed = loaded.visitAround(face, hero.meeple.position.x, hero.meeple.position.z) || changed
             }
         }
         if (changed)
         {
-            this.environment.explored(this.exploration!.encode())
-            this.findRooms()
-        }
-    }
-
-    /**
-     * Has the campaign gain experience for each room the heroes saw some of for the first time
-     */
-    private findRooms(): void
-    {
-        const exploration = this.exploration!
-        this.level!.rooms.forEach((faces, room) =>
-        {
-            if (!this.roomsFound[room] && faces.some(face => exploration.has(face)))
+            this.environment.explored(loaded.exploration.encode())
+            // each room gains the campaign experience the first time
+            for (let found = loaded.findRooms(); found > 0; found--)
             {
-                this.roomsFound[room] = true
                 this.environment.achieve("room")
             }
-        })
-    }
-
-    /**
-     * Visits the floor faces within reach of a point that can be seen from it, going from face to face from the one it is on
-     *
-     * @returns true if any of them weren't visited before
-     */
-    private visitAround(from: number, x: number, z: number): boolean
-    {
-        const { world } = this.meshes!
-        const exploration = this.exploration!
-        let changed = exploration.visit(from)
-        const seen = new Set([from])
-        const open = [from]
-        while (open.length)
-        {
-            const face = open.pop()!
-            for (let h = face * 4; h < face * 4 + 4; h++)
-            {
-                const twin = world.twin(h)
-                const next = twin >> 2
-                if (twin < 0 || seen.has(next))
-                {
-                    continue
-                }
-                seen.add(next)
-                if (!this.floorSet.has(next))
-                {
-                    continue
-                }
-                const [nx, nz] = faceCenter(world, next)
-                if (Math.hypot(nx - x, nz - z) <= VISIT_REACH && seesAcross(this.floorWalls!, x, z, nx, nz))
-                {
-                    changed = exploration.visit(next) || changed
-                    open.push(next)
-                }
-            }
         }
-        return changed
     }
 
     /**
@@ -1440,8 +1159,7 @@ export default class LevelScene
      */
     spent(): boolean
     {
-        const { exploration, chests } = this
-        return !!exploration && !!chests && chests.empty && exploration.hasAll(this.floorSet)
+        return !!this.loaded?.spent()
     }
 
     /**
@@ -1449,21 +1167,21 @@ export default class LevelScene
      */
     mapState(): LevelMapState | null
     {
-        const { meshes, exploration, chests } = this
-        if (!meshes || !exploration || !chests)
+        const { loaded } = this
+        if (!loaded)
         {
             return null
         }
         const hero = this.focus !== null ? this.shown.get(this.focus) : undefined
-        const { stranger } = this
+        const { meshes, exploration, chests, stranger } = loaded
         return {
             world: meshes.world,
-            slots: this.slots,
-            floor: this.floorSet,
+            slots: loaded.slots,
+            floor: loaded.floorSet,
             exploration,
             chests: chests.chests.map(({ face, x, z, openedAt }) => ({ face, x, z, opened: openedAt !== null })),
-            exits: this.exits,
-            rooms: hero ? this.jumpTargets(hero) : [],
+            exits: loaded.exits,
+            rooms: hero ? this.jumpTargets(loaded, hero) : [],
             hero: hero
                 ? { x: hero.meeple.position.x, z: hero.meeple.position.z, facing: hero.meeple.facing, face: hero.face }
                 : null,
@@ -1477,10 +1195,10 @@ export default class LevelScene
      * Returns where in the rooms with visited floor the given hero can jump to, in every room once the map is revealed,
      * leaving out the room they are in
      */
-    private jumpTargets(hero: ShownHero): LevelMapState["rooms"]
+    private jumpTargets({ meshes, level, exploration }: LoadedLevel, hero: ShownHero): LevelMapState["rooms"]
     {
         // TEMP god mode: every room once the map is revealed
-        return jumpTargets(this.meshes!.world, this.level!.rooms, this.revealed ? EVERYWHERE : this.exploration!, hero.face)
+        return jumpTargets(meshes.world, level.rooms, this.revealed ? EVERYWHERE : exploration, hero.face)
     }
 
     /**
@@ -1491,11 +1209,12 @@ export default class LevelScene
     jumpTo(face: number): boolean
     {
         const hero = this.focus !== null ? this.shown.get(this.focus) : undefined
-        if (!hero || hero.hp === 0 || !this.meshes || this.inFight(this.focus!) || !this.jumpTargets(hero).some(target => target.face === face))
+        const { loaded } = this
+        if (!hero || hero.hp === 0 || !loaded || this.inFight(this.focus!) || !this.jumpTargets(loaded, hero).some(target => target.face === face))
         {
             return false
         }
-        this.putHero(hero, face)
+        this.putHero(loaded, hero, face)
         return true
     }
 
@@ -1506,11 +1225,12 @@ export default class LevelScene
     godFind(kind: MonsterKind): GodFind
     {
         const hero = this.focus !== null ? this.shown.get(this.focus) : undefined
-        const { meshes, horde, level } = this
-        if (!hero || hero.hp === 0 || !meshes || !horde || this.inFight(this.focus!))
+        const { loaded } = this
+        if (!hero || hero.hp === 0 || !loaded || this.inFight(this.focus!))
         {
             return "busy"
         }
+        const { meshes, horde, level, floorWalls: walls, floorSet, fireRoom } = loaded
         const all = horde.monsters.packs.flatMap(({ members }) => members as Monster[])
         const { x, z } = hero.meeple.position
         const target = nearestOfKind(all, kind, x, z)
@@ -1519,9 +1239,8 @@ export default class LevelScene
             return "none"
         }
         const { world } = meshes
-        const walls = this.floorWalls!
         // the fire may be on
-        const hot = new Set(this.fireRoom ? level!.rooms[this.fireRoom.room] : [])
+        const hot = new Set(fireRoom ? level.rooms[fireRoom.room] : [])
         const face = safeFaceNear(
             target.face,
             face => {
@@ -1530,7 +1249,7 @@ export default class LevelScene
                 for (let h = face * 4; h < face * 4 + 4; h++)
                 {
                     const twin = world.twin(h)
-                    if (twin >= 0 && this.floorSet.has(twin >> 2))
+                    if (twin >= 0 && floorSet.has(twin >> 2))
                     {
                         const [nx, nz] = faceCenter(world, twin >> 2)
                         if (seesAcross(walls, fx, fz, nx, nz))
@@ -1555,16 +1274,16 @@ export default class LevelScene
         {
             return "unsafe"
         }
-        this.putHero(hero, face)
+        this.putHero(loaded, hero, face)
         return "found"
     }
 
     /**
      * Puts the hero the view is with right onto the middle of a face
      */
-    private putHero(hero: ShownHero, face: number): void
+    private putHero({ meshes }: LoadedLevel, hero: ShownHero, face: number): void
     {
-        const [x, z] = faceCenter(this.meshes!.world, face)
+        const [x, z] = faceCenter(meshes.world, face)
         hero.face = face
         hero.steered = false
         hero.meeple.position.set(x, 0, z)
@@ -1575,13 +1294,10 @@ export default class LevelScene
         this.environment.moved(this.focus!, face)
     }
 
-    private updateMonsters(time: number, delta: number): void
+    private updateMonsters(loaded: LoadedLevel, time: number, delta: number): void
     {
-        const { horde, shown } = this
-        if (!horde)
-        {
-            return
-        }
+        const { shown } = this
+        const { horde, hazard, lever } = loaded
         const { monsters } = horde
         // the fallen are no prey anymore
         const heroes = [...shown.entries()].filter(([, hero]) => hero.hp > 0)
@@ -1607,7 +1323,7 @@ export default class LevelScene
                 prey.shoveZ += control.velocityZ * speed
             }
             const dx = prey.x - position.x, dz = prey.z - position.z
-            if ((dx !== 0 || dz !== 0) && this.moveHero(hero, dx, dz) && !hero.steered)
+            if ((dx !== 0 || dz !== 0) && this.moveHero(loaded, hero, dx, dz) && !hero.steered)
             {
                 this.environment.moved(id, hero.face)
             }
@@ -1615,8 +1331,8 @@ export default class LevelScene
             prey.z = position.z
         }
 
-        this.hazard?.update(delta, heroes.map(([, { face, prey: { x, z } }]) => ({ face, x, z })))
-        this.lever?.update(delta)
+        hazard?.update(delta, heroes.map(([, { face, prey: { x, z } }]) => ({ face, x, z })))
+        lever?.update(delta)
         for (const [id, hero] of heroes)
         {
             const { prey, strikeAt } = hero
@@ -1633,7 +1349,7 @@ export default class LevelScene
             }
             hero.unseenTime = monsters.sees(prey) ? 0 : hero.unseenTime + delta
         }
-        this.updateShots(delta)
+        this.updateShots(loaded, delta)
         const deaths = horde.show(time, delta)
         for (let i = 0; i < deaths; i++)
         {
@@ -1644,13 +1360,8 @@ export default class LevelScene
     /**
      * Moves what got thrown and shot on, before the monsters it killed burst, and has the heroes pick their weapons up again
      */
-    private updateShots(delta: number): void
+    private updateShots({ shots, horde, shotView }: LoadedLevel, delta: number): void
     {
-        const { shots, horde, shotView } = this
-        if (!shots || !horde)
-        {
-            return
-        }
         const { hits, walls, flashes } = shots.update(delta, horde.monsters)
         if (hits.length > 0)
         {
@@ -1681,19 +1392,14 @@ export default class LevelScene
                 this.environment.looted(id, 0)
             }
         }
-        shotView!.update(shots, performance.now() / 1000)
+        shotView.update(shots, performance.now() / 1000)
     }
 
     /**
      * Has the heroes pick up the coins they come close to, each for themselves, and plays a sound when one gets to them
      */
-    private updateTreasure(time: number): void
+    private updateTreasure({ chests, treasure }: LoadedLevel, time: number): void
     {
-        const { chests, treasure } = this
-        if (!chests)
-        {
-            return
-        }
         for (const [id, hero] of this.shown)
         {
             const { meeple: { position }, hp } = hero
@@ -1730,7 +1436,7 @@ export default class LevelScene
                 this.pickUpSound.play(PICK_UP_RATES[Math.floor(Math.random() * PICK_UP_RATES.length)], PICK_UP_VOLUME)
             }
         }
-        treasure!.update(time, id => this.shown.get(id)?.meeple.position)
+        treasure.update(time, id => this.shown.get(id)?.meeple.position)
     }
 
     private hurtHero(id: number, hero: ShownHero, damage: number): void
@@ -1759,7 +1465,7 @@ export default class LevelScene
     /**
      * Moves the view along with the hero, and burns down their light
      */
-    private updateView(time: number, delta: number): void
+    private updateView({ meshes }: LoadedLevel, time: number, delta: number): void
     {
         const hero = this.focus !== null ? this.shown.get(this.focus) : undefined
         if (!hero)
@@ -1767,7 +1473,7 @@ export default class LevelScene
             return
         }
         const { position } = hero.meeple
-        const { camera, controls, focusAt, meshes } = this
+        const { camera, controls, focusAt } = this
         if (this.unplaced)
         {
             this.unplaced = false
@@ -1781,19 +1487,19 @@ export default class LevelScene
         }
         focusAt.copy(position)
         // only the space the hero is in: a space next to it has the wall the hero looks at as its near wall
-        const space = meshes!.near.spaceOf.get(hero.face)
-        updateWallCut(meshes!.cut, space ? [space] : [], delta)
+        const space = meshes.near.spaceOf.get(hero.face)
+        updateWallCut(meshes.cut, space ? [space] : [], delta)
         if (hero.lightOn)
         {
             hero.lightBurnt += delta
             const burn = heroBurn(hero.lightBurnt)
             hero.lightOn = burn > 0
-            moveHeroLight(meshes!.field, meshes!.segments, position.x, position.z)
-            flickerHeroLight(meshes!.field, time, burn)
+            moveHeroLight(meshes.field, meshes.segments, position.x, position.z)
+            flickerHeroLight(meshes.field, time, burn)
         }
         else
         {
-            hideHeroLight(meshes!.field)
+            hideHeroLight(meshes.field)
         }
     }
 
@@ -1829,10 +1535,10 @@ export default class LevelScene
     /**
      * Has the hero the view is with listen, with left and right as on screen
      */
-    private updateSound(): void
+    private updateSound({ sound }: LoadedLevel): void
     {
         const hero = this.focus !== null ? this.shown.get(this.focus) : undefined
-        if (!hero || !this.sound)
+        if (!hero)
         {
             return
         }
@@ -1840,7 +1546,7 @@ export default class LevelScene
         this.camera.getWorldDirection(forward)
         const length = Math.hypot(forward.x, forward.z) || 1
         const face = hero.face
-        this.sound.listen(face, position.x, position.z, forward.x / length, forward.z / length)
+        sound.listen(face, position.x, position.z, forward.x / length, forward.z / length)
     }
 
     private resize(): void
@@ -1883,29 +1589,30 @@ export default class LevelScene
         {
             this.keys.release()
             // the drones start again with the next frame
-            this.horde?.stopSounds()
+            this.loaded?.horde.stopSounds()
         }
-        this.sound?.setRunning(running)
+        this.loaded?.sound.setRunning(running)
         this.lastFrame = performance.now() / 1000
         this.renderer.setAnimationLoop(running ? () => {
             const time = performance.now() / 1000
             const delta = Math.min(MAX_FRAME_TIME, time - this.lastFrame)
             this.lastFrame = time
             this.resize()
-            const { level, meshes } = this
-            if (level && meshes)
+            const { loaded } = this
+            if (loaded)
             {
                 if (this.playing)
                 {
-                    this.updateScene(time, delta)
+                    this.updateScene(loaded, time, delta)
                 }
                 else
                 {
-                    this.updateHeroes(time, delta)
-                    this.updateView(time, delta)
+                    this.updateHeroes(loaded, time, delta)
+                    this.updateView(loaded, time, delta)
                 }
-                this.updateSound()
-                flickerLights(meshes.field, level.lighting!.lights, time)
+                this.updateSound(loaded)
+                const { meshes } = loaded
+                flickerLights(meshes.field, loaded.level.lighting!.lights, time)
                 updateLightField(this.renderer, meshes.field)
             }
             if (!this.playing)
@@ -1921,7 +1628,7 @@ export default class LevelScene
      */
     private glowing(): boolean
     {
-        return this.hazardFire.drops.length > 0 || !!this.horde?.glowing()
+        return !!this.loaded?.glowing()
     }
 
     /**
@@ -1930,7 +1637,7 @@ export default class LevelScene
     dispose(): void
     {
         this.setRunning(false)
-        this.sound?.dispose()
+        this.loaded?.sound.dispose()
         this.controls.dispose()
         this.listening.abort()
         this.client.terminate()
