@@ -29,11 +29,6 @@ export const THICK_WALL_CUT_DEPTH = 1.2
 const FLOOR_STEP = 0.1
 
 /**
- * How far to both sides there has to be floor as well, in world units, or else the wall runs along the view there
- */
-const FLOOR_ASIDE = 0.15
-
-/**
  * Makes one key of the two coordinates of a cell, more than levels are wide in world units
  */
 const CELL_STRIDE = 1 << 16
@@ -208,22 +203,26 @@ export function createNearWalls(
 function addSpace(spaces: Map<string, NearSpaces>, key: string, space: number): void
 {
     const at = spaces.get(key)
-    if (!at)
+    if (at)
+    {
+        addNear(at, space)
+    }
+    else
     {
         spaces.set(key, [space, 0])
-    }
-    else if (at[0] !== space && at[1] === 0)
-    {
-        at[1] = space
     }
 }
 
 
 /**
- * Returns the spaces each triangle of the thick walls gets cut for, which is the first floor straight behind its middle as
- * the view has it, and the next space behind that within the depth of the cut. A narrow strip of another space between a
- * wall and the open one would else leave the wall standing in front of the open space. Looking any other way finds floor
- * on the other side of thin walls, or spreads the cut along the wall to where it stands in front of another space.
+ * Returns the spaces each triangle of the thick walls gets cut for, which is the first floor straight behind its middle or
+ * one of its corners as the view has it, and the next space behind that within the depth of the cut. A narrow strip of
+ * another space between a wall and the open one would else leave the wall standing in front of the open space. Looking any
+ * other way finds floor on the other side of thin walls, or spreads the cut along the wall to where it stands in front of
+ * another space.
+ *
+ * The corners count as well, as a triangle hides the floor straight behind all of it. Where a wall that runs about along
+ * the view meets one that faces it, the triangles in the corner have floor behind one side only, and hid what stood there.
  *
  * Whole triangles get cut, so that the thick walls can be made of closed pieces that each get cut or not, see
  * createThickWalls(). Cutting by corners leaves the edge of the cut to fall across triangles.
@@ -237,50 +236,62 @@ export function thickWallCuts(triangles: readonly number[], { spaceAt, away }: N
 {
     const cuts: NearSpaces[] = []
     const steps = Math.round(THICK_WALL_CUT_DEPTH / FLOOR_STEP)
-    // the edge of a wall that barely faces enough gets this much further away to the side
-    const slack = Math.ceil(FLOOR_ASIDE * Math.sqrt(1 / NEAR_WALL_FACING ** 2 - 1) / FLOOR_STEP)
 
-    // the step the first floor is at, 0 for none
-    const firstFloor = (x: number, z: number, count: number): number => {
-        for (let step = 1; step <= count; step++)
+    // the first space straight behind a place and the next one behind that within the depth of the cut, with the steps
+    // they are found at
+    const findBehind = (x: number, z: number, found: number[][]): void => {
+        let first = 0
+        for (let step = 1; step <= steps; step++)
         {
-            const reach = step * FLOOR_STEP
-            if (spaceAt(x + away[0] * reach, z + away[1] * reach))
+            const space = spaceAt(x + away[0] * step * FLOOR_STEP, z + away[1] * step * FLOOR_STEP)
+            if (space && !first)
             {
-                return step
+                first = space
+                found.push([space, step])
+            }
+            else if (space && space !== first)
+            {
+                found.push([space, step])
+                return
             }
         }
-        return 0
     }
 
-    const asideX = -away[1] * FLOOR_ASIDE, asideZ = away[0] * FLOOR_ASIDE
     for (let i = 0; i < triangles.length; i += 6)
     {
-        const x = (triangles[i] + triangles[i + 2] + triangles[i + 4]) / 3 * SCALE
-        const z = (triangles[i + 1] + triangles[i + 3] + triangles[i + 5]) / 3 * SCALE
-        const step = firstFloor(x, z, steps)
-        if (step
-            && firstFloor(x + asideX, z + asideZ, step + slack)
-            && firstFloor(x - asideX, z - asideZ, step + slack))
+        const found: number[][] = []
+        findBehind(
+            (triangles[i] + triangles[i + 2] + triangles[i + 4]) / 3 * SCALE,
+            (triangles[i + 1] + triangles[i + 3] + triangles[i + 5]) / 3 * SCALE,
+            found
+        )
+        for (let corner = i; corner < i + 6; corner += 2)
         {
-            const first = spaceAt(x + away[0] * step * FLOOR_STEP, z + away[1] * step * FLOOR_STEP)
-            let second = 0
-            for (let next = step + 1; next <= steps && !second; next++)
-            {
-                const space = spaceAt(x + away[0] * next * FLOOR_STEP, z + away[1] * next * FLOOR_STEP)
-                if (space !== first)
-                {
-                    second = space
-                }
-            }
-            cuts.push([first, second])
+            findBehind(triangles[corner] * SCALE, triangles[corner + 1] * SCALE, found)
         }
-        else
-        {
-            cuts.push([0, 0])
-        }
+        // the floor closest behind is hidden the most, it has the say when there are more spaces than fit
+        found.sort((a, b) => a[1] - b[1])
+        const spaces: NearSpaces = [0, 0]
+        found.forEach(([space]) => addNear(spaces, space))
+        cuts.push(spaces)
     }
     return cuts
+}
+
+
+/**
+ * Adds a space to those a wall is near for, unless it has it already or there is no room left
+ */
+function addNear(spaces: NearSpaces, space: number): void
+{
+    if (!spaces[0])
+    {
+        spaces[0] = space
+    }
+    else if (spaces[0] !== space && !spaces[1])
+    {
+        spaces[1] = space
+    }
 }
 
 

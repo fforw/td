@@ -32,12 +32,17 @@
   doorway between rooms, and as spaces of their own they had walls to
   cut on the way through and left those of the room behind standing.
 - Thick walls are cut about a face deep: each triangle of their ground
-  takes the first floor straight behind its middle as the view has it,
-  with floor to both sides. Cutting all around the edges of the floor
-  spread to walls in front of other spaces, and through thin walls.
+  takes the first floor straight behind its middle or one of its corners
+  as the view has it. Cutting all around the edges of the floor spread to
+  walls in front of other spaces, and through thin walls.
+- The corners count, as a triangle hides the floor behind all of it.
+  Asking for floor to both sides of the middle, to keep walls along the
+  view, left the corner where such a wall meets one facing the view
+  standing, and it hid a hero right behind it.
 - A triangle also takes the next space straight behind the first one
   within that depth. Else a narrow strip of another space between a wall
   and the open space leaves the wall standing in front of the open one.
+  Where more spaces than two lie behind a triangle, the closest ones win.
 - Near walls of the open space turn see-through and stay where they are
   (`render/wallCut.ts`). Lowering them to a curb looked wrong in motion.
 - Walls are drawn twice from the same geometry, one mesh without what is

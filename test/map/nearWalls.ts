@@ -16,6 +16,16 @@ import {
 import PatchWorld, { SLOT_SHIFT } from "../../src/map/PatchWorld"
 import { next } from "../../src/map/QuadPatch"
 import { FACE_SIZE, SCALE } from "../../src/map/scale"
+import { LEVEL_MEEPLE_SCALE } from "../../src/meeple/Meeple3D"
+import { HEAD_RADIUS, HEAD_Y } from "../../src/meeple/meepleParts"
+import { THICK_WALL_HEIGHT } from "../../src/render/dungeonMeshes"
+
+
+/**
+ * How far in front of a hero a thick wall hides all of them, at the angle of the view in game/levelScene.ts
+ */
+const HIDES_HERO = (THICK_WALL_HEIGHT - (HEAD_Y + HEAD_RADIUS) * LEVEL_MEEPLE_SCALE) / Math.tan(34 * Math.PI / 180)
+
 
 
 function level()
@@ -140,6 +150,7 @@ describe("thinWallSpace", () => {
         }
         assert.isAbove(differ, 20)
     })
+
 })
 
 
@@ -173,22 +184,31 @@ describe("thickWallCuts", () => {
 
         assert.equal(cuts.length, triangles.length / 6)
         assert.isAbove(cut.length, 50)
-        assert.isBelow(cut.length, cuts.length / 2)
+        assert.isBelow(cut.length, cuts.length * 2 / 3)
 
         cuts.forEach(([first], i) => {
             if (!first)
             {
                 return
             }
-            // the first floor straight behind the middle as the view has it, so no other space lies in between
-            const x = (triangles[i * 6] + triangles[i * 6 + 2] + triangles[i * 6 + 4]) / 3 * SCALE
-            const z = (triangles[i * 6 + 1] + triangles[i * 6 + 3] + triangles[i * 6 + 5]) / 3 * SCALE
-            let found = 0
-            for (let reach = 0.1; reach <= THICK_WALL_CUT_DEPTH + 0.01 && !found; reach += 0.1)
-            {
-                found = near.spaceAt(x, z - reach)
-            }
-            assert.equal(found, first, String(i))
+            // the first floor straight behind the middle or a corner as the view has it, so no other space lies in between
+            const corners = triangles.slice(i * 6, i * 6 + 6).map(v => v * SCALE)
+            const places = [
+                [(corners[0] + corners[2] + corners[4]) / 3, (corners[1] + corners[3] + corners[5]) / 3],
+                [corners[0], corners[1]], [corners[2], corners[3]], [corners[4], corners[5]]
+            ]
+            const found = places.map(([x, z]) => {
+                for (let reach = 0.1; reach <= THICK_WALL_CUT_DEPTH + 0.01; reach += 0.1)
+                {
+                    const space = near.spaceAt(x, z - reach)
+                    if (space)
+                    {
+                        return space
+                    }
+                }
+                return 0
+            })
+            assert.include(found, first, String(i))
         })
     })
 
@@ -216,13 +236,85 @@ describe("thickWallCuts", () => {
         assert.deepEqual(thickWallCuts(triangles, near), [[1, 2]])
     })
 
-    it("keeps the sides of walls that run along the view", () => {
+    it("keeps the sides of walls that run along the view, but not the corner in front", () => {
 
-        // floor to the right, the first wall sticks out a bit over its edge there, the second one well over it
+        // floor to the right, a wall beside it, one in front that sticks out over its edge with a corner, one well over it
         const near = { spaceOf: new Map<number, number>(), spaceAt: (x: number, z: number) => x > 0 && z < 0 ? 1 : 0, away: VIEW_AWAY }
-        const triangles = [-0.1, 0.2, 0.2, 0.2, 0.05, 0.4, 0.2, 0.2, 0.5, 0.2, 0.35, 0.4].map(v => v / SCALE)
+        const triangles = [
+            -0.3, -0.5, -0.05, -0.5, -0.05, -0.2,
+            -0.3, 0.2, 0.05, 0.2, -0.1, 0.4,
+            0.2, 0.2, 0.5, 0.2, 0.35, 0.4
+        ].map(v => v / SCALE)
 
-        assert.deepEqual(thickWallCuts(triangles, near), [[0, 0], [1, 0]])
+        assert.deepEqual(thickWallCuts(triangles, near), [[0, 0], [1, 0], [1, 0]])
+    })
+
+    it("leaves no hero hidden behind walls that stay for the space they are in", () => {
+
+        const { dungeon, world, slots } = level()
+        const near = createNearWalls(world, dungeon)
+        const grounds = slots.map(slot => wallGround(world, slot))
+        const triangles = grounds.flatMap(ground => ground.triangles)
+        const cuts = thickWallCuts(triangles, near)
+        const isWall = createWallFinder(grounds)
+
+        // the triangle a place in a wall is the furthest inside of, as the wall finder may find it on an edge
+        const cells = new Map<number, number[]>()
+        for (let i = 0; i < triangles.length; i += 6)
+        {
+            const xs = [0, 2, 4].map(at => Math.floor(triangles[i + at] * SCALE))
+            const zs = [1, 3, 5].map(at => Math.floor(triangles[i + at] * SCALE))
+            for (let cx = Math.min(...xs); cx <= Math.max(...xs); cx++)
+            {
+                for (let cz = Math.min(...zs); cz <= Math.max(...zs); cz++)
+                {
+                    cells.set(cx * 1000 + cz, [...cells.get(cx * 1000 + cz) ?? [], i])
+                }
+            }
+        }
+        const triangleAt = (x: number, z: number) => {
+            let best = -1, inside = -Infinity
+            for (const i of cells.get(Math.floor(x) * 1000 + Math.floor(z)) ?? [])
+            {
+                const [ax, az, bx, bz, cx, cz] = triangles.slice(i, i + 6).map(v => v * SCALE)
+                const sign = Math.sign((bx - ax) * (cz - az) - (bz - az) * (cx - ax))
+                const least = Math.min(
+                    sign * ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / Math.hypot(bx - ax, bz - az),
+                    sign * ((cx - bx) * (z - bz) - (cz - bz) * (x - bx)) / Math.hypot(cx - bx, cz - bz),
+                    sign * ((ax - cx) * (z - cz) - (az - cz) * (x - cx)) / Math.hypot(ax - cx, az - cz)
+                )
+                if (least > inside)
+                {
+                    best = i / 6
+                    inside = least
+                }
+            }
+            return best
+        }
+
+        let hidden = 0, checked = 0
+        for (const [face, space] of near.spaceOf)
+        {
+            const [fx, fz] = faceCenter(world, face)
+            for (const [x, z] of [[fx, fz], [fx - 0.25, fz], [fx + 0.25, fz], [fx, fz - 0.25], [fx, fz + 0.25]])
+            {
+                if (near.spaceAt(x, z) !== space)
+                {
+                    continue
+                }
+                checked++
+                for (let reach = 0.05; reach < HIDES_HERO; reach += 0.05)
+                {
+                    if (isWall(x, z + reach))
+                    {
+                        hidden += cuts[triangleAt(x, z + reach)].includes(space) ? 0 : 1
+                        break
+                    }
+                }
+            }
+        }
+        assert.isAbove(checked, 1000)
+        assert.equal(hidden, 0)
     })
 
     it("cuts nothing without floor", () => {
