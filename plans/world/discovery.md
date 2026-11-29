@@ -65,10 +65,12 @@
   the map as `unreachable`, still unknown and still a target, until it
   gets discovered.
 - Explorers are freakishly good at this, so missions are no realistic
-  journeys: a route cost maps to a few neat day steps of 1, 3, 5, ... to
-  get there (`missionDays()`). They report on arrival and are back in the
-  tavern, as the way back takes no time. The first targets take 1 day,
-  every ring further out one step more.
+  journeys: a route cost maps to whole days to get there
+  (`missionDays()`). They report on arrival and are back in the tavern,
+  as the way back takes no time. The first targets take 1 day, and so
+  does a straight route a ring further out. From there every day covers
+  about one ring, so a route around a lake or a bend costs a day more
+  than a straight one.
 - Nothing shows the days before a mission, the tavern only shows speed
   and experience.
 - Success: the patch becomes `discovered` with `parent` set.
@@ -97,8 +99,9 @@ somewhere, wait, and they report back.
   one who reported back hangs around for a while before moving on.
 - Expert sneakers: they are never caught, never fight, and leave no
   witnesses or tracks. Their only job is discovery.
-- Good speed gets a mission done one or two day steps earlier, down to 1
-  day. It grows with experience from every mission, failed ones included,
+- Good speed shortens the route by its factor, down to 1 day, so it
+  pays most on far targets. Slow explorers take no longer than the
+  baseline, which keeps the first targets at 1 day. It grows with experience from every mission, failed ones included,
   and so does their price. A seasoned explorer is worth hiring for long
   or hard targets while they are still around.
 - Their position is not state, every mission starts at the castle.

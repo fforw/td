@@ -10,22 +10,12 @@ import { gainXp } from "./campaignLevel"
 const DAYS_PER_PATCH = 3
 
 /**
- * Highest route cost of a mission that takes the fewest days, and the route cost per further step of days. Measured on
- * generated worlds: the median route to the first targets costs about 120 and every ring further out adds about 85,
- * routes around a lake can land a few steps later.
+ * Highest route cost of a mission that takes one day, and the route cost per further day. Measured on generated
+ * worlds: routes to the first targets cost up to about 200, straight ones a ring further out about as much, and every
+ * ring adds about 60 to 80. Routes around a lake can land a few days later.
  */
-const FIRST_STEP_COST = 180
-const STEP_COST = 75
-
-/**
- * Days per step. Mission days are always 1, 3, 5, ...
- */
-const DAYS_PER_STEP = 2
-
-/**
- * Speeds at which an explorer gets a mission done one step earlier
- */
-const FASTER_SPEEDS = [1.5, 2]
+const FIRST_DAY_COST = 200
+const DAY_COST = 75
 
 /**
  * Route of a mission and the kind of the target patch, which only shows after the patch got built
@@ -76,14 +66,13 @@ function parseKey(key: string): [number, number]
 
 
 /**
- * Days an explorer takes to get somewhere on a route of the given cost. A failed mission takes as long as what the
- * explorer tried, so failing isn't free.
+ * Days an explorer takes to get somewhere on a route of the given cost. Speeds above 1 shorten the route by that
+ * factor. A failed mission takes as long as what the explorer tried, so failing isn't free.
  */
 export function missionDays(explorer: Pick<Explorer, "speed">, cost: number): number
 {
-    const steps = Math.max(0, Math.ceil((cost - FIRST_STEP_COST) / STEP_COST))
-    const faster = FASTER_SPEEDS.filter(speed => explorer.speed >= speed).length
-    return 1 + Math.max(0, steps - faster) * DAYS_PER_STEP
+    const effort = cost / Math.max(1, explorer.speed)
+    return 1 + Math.max(0, Math.ceil((effort - FIRST_DAY_COST) / DAY_COST))
 }
 
 

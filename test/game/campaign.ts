@@ -223,24 +223,21 @@ describe("Missions", () => {
         assert(!("unreachable" in patches["2/0"]))
     })
 
-    it("takes a coarse number of days, which good explorers bump down", () => {
+    it("takes a day per step of route cost, which good explorers shorten", () => {
 
         const explorer = (speed: number) => ({ id: 1, name: "", speed, wisdom: 1, experience: 0, leavesOn: 9 })
 
         const slow = explorer(1)
-        const costs = [0, 50, 100, 150, 180, 181, 255, 256, 330, 331, 800]
-        for (const cost of costs)
-        {
-            assert(missionDays(slow, cost) % 2 === 1)
-        }
         assert(missionDays(slow, 0) === 1)
-        assert(missionDays(slow, 180) === 1)
-        assert(missionDays(slow, 181) === 3)
-        assert(missionDays(slow, 256) === 5)
+        assert(missionDays(slow, 200) === 1)
+        assert(missionDays(slow, 201) === 2)
+        assert(missionDays(slow, 275) === 2)
+        assert(missionDays(slow, 276) === 3)
+        assert(missionDays(explorer(0.8), 200) === 1)
 
-        assert(missionDays(explorer(1.5), 256) === 3)
-        assert(missionDays(explorer(2), 256) === 1)
-        assert(missionDays(explorer(2.5), 0) === 1)
+        assert(missionDays(explorer(1.5), 450) === 3)
+        assert(missionDays(explorer(2), 450) === 2)
+        assert(missionDays(explorer(2.5), 500) === 1)
     })
 
     it("only targets unknown patches next to discovered ones", () => {
