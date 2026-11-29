@@ -12,9 +12,9 @@ import {
     Vector3
 } from "three"
 import { type Element, ELEMENT_COLORS, ELEMENTS } from "../game/gear"
-import Shots, { FALL_TIME, FLASH_TIME } from "../game/shots"
+import Shots, { FALL_TIME, type Flash, FLASH_TIME, type Flying } from "../game/shots"
 import { FIGURE_SCALE } from "../meeple/figureScale"
-import type { LightField } from "../render/dungeonLighting"
+import { type LightField, MOVING_LIGHTS, type MovingLight, setMovingLights } from "../render/dungeonLighting"
 import { type GearParts, instancedGear } from "./gearModels"
 import { setGlowing } from "../render/glowView"
 
@@ -45,6 +45,19 @@ const FLASH_BRIGHTNESS = 0.6
  */
 const FLASH_START = 0.05 * FIGURE_SCALE
 const FLASH_END = 0.12 * FIGURE_SCALE
+
+/**
+ * Light a ball throws on walls, floor and meeples: how far it reaches in world units and how bright it is against the color
+ * of its element
+ */
+const BALL_REACH = 1.3
+const BALL_LIGHT = 0.8
+
+/**
+ * The same for its burst at the start, which fades as the burst does
+ */
+const FLASH_REACH = 1.8
+const FLASH_LIGHT = 2.5
 
 /**
  * Height of a weapon lying on the floor, for it not to sink in
@@ -113,8 +126,15 @@ export default class ShotView
     private readonly weapons: Record<"dagger" | "axe", GearParts & { count: number }>
     private readonly balls: Record<Element, Balls>
     private readonly glints: InstancedMesh
+    private readonly lights: MovingLight[] = Array.from({ length: MOVING_LIGHTS }, () => ({
+        x: 0, z: 0, height: FLY_HEIGHT, reach: 0, color: new Color()
+    }))
 
-    constructor(field: LightField)
+    /**
+     * @param field     light field the weapons are lit by, and the balls light
+     * @param segments  segment array of the level, for the shadows of the balls
+     */
+    constructor(private readonly field: LightField, private readonly segments: Float64Array)
     {
         const weapon = (kind: "dagger" | "axe") => ({ ...instancedGear({ kind }, field, MOST), count: 0 })
         this.weapons = { dagger: weapon("dagger"), axe: weapon("axe") }
@@ -264,5 +284,45 @@ export default class ShotView
                 mesh.instanceColor.needsUpdate = true
             }
         }
+        this.light(flying, flashes)
+    }
+
+    /**
+     * Lets the bursts and the balls light what is around them, the bursts first, as they are brighter
+     */
+    private light(flying: readonly Flying[], flashes: readonly Flash[]): void
+    {
+        const { lights } = this
+        let count = 0
+        for (const { element, x, z, age } of flashes)
+        {
+            if (count >= MOVING_LIGHTS)
+            {
+                break
+            }
+            const fade = 1 - Math.min(1, age / FLASH_TIME)
+            const light = lights[count++]
+            light.x = x
+            light.z = z
+            light.reach = FLASH_REACH
+            light.color.set(ELEMENT_COLORS[element].glow).multiplyScalar(FLASH_LIGHT * fade * fade)
+        }
+        for (const { element, x, z } of flying)
+        {
+            if (count >= MOVING_LIGHTS)
+            {
+                break
+            }
+            if (!element)
+            {
+                continue
+            }
+            const light = lights[count++]
+            light.x = x
+            light.z = z
+            light.reach = BALL_REACH
+            light.color.set(ELEMENT_COLORS[element].glow).multiplyScalar(BALL_LIGHT)
+        }
+        setMovingLights(this.field, this.segments, lights.slice(0, count))
     }
 }

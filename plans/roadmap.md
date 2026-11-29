@@ -43,7 +43,7 @@ each file.
   scenes.
 - [Controls](action/controls.md#planned): weapons for all heroes.
 - [Gear](action/gear.md#planned): elements that do something, a pose
-  for throwing, light from balls, more pieces.
+  for throwing, more pieces.
 - [Threats](threats.md): grudges, knowledge, search, bandits, none built
   yet.
 - [Economy](economy.md#planned): resources, facilities, consumers.

@@ -60,6 +60,10 @@ before monsters get more dangerous in groups.
 
 - A ball flies straight and bursts on the first monster or wall it
   meets, or once it has gone its range.
+- Balls and their bursts light walls, floor and meeples around them in
+  the color of their element, with the shadows of the walls
+  ([Lights that move](../dungeon/generation.md#lights-that-move)). The
+  bursts come first, as they are brighter and short.
 
 ## Getting them
 
@@ -82,7 +86,6 @@ before monsters get more dangerous in groups.
 
 - Elements that do something: burning, freezing, chaining.
 - A throwing and casting pose for the hero.
-- Light from glowing balls on walls and floor.
 - More pieces: bows, bombs, artefacts that aren't shot.
 - Whether found gear is something carried, that the heroes get robbed
   of when carried out, like gold.
