@@ -1320,7 +1320,9 @@ export default class GameView implements PadTarget
         this.castle?.setWalkers(this.walkers())
         this.hud.replaceChildren(...present(this.renderHud()))
         this.updateGauge()
-        this.info.replaceChildren(...present([this.renderMissions(), this.renderReports()]))
+        // in a level only the missions stay, to switch between heroes without the reports covering the dungeon
+        const reports = this.viewedLevelJob() ? null : this.renderReports()
+        this.info.replaceChildren(...present([this.renderMissions(), reports]))
         this.info.hidden = this.info.childElementCount === 0
         this.notices.replaceChildren(...present([this.renderFollowed(), ...this.renderArrivals(), ...this.renderNews()]))
         if (!this.popup.hidden)
