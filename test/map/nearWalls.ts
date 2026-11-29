@@ -18,7 +18,8 @@ import { next } from "../../src/map/QuadPatch"
 import { FACE_SIZE, SCALE } from "../../src/map/scale"
 import { LEVEL_MEEPLE_SCALE } from "../../src/meeple/Meeple3D"
 import { HEAD_RADIUS, HEAD_Y } from "../../src/meeple/meepleParts"
-import { THICK_WALL_HEIGHT } from "../../src/render/dungeonMeshes"
+import { HERO_RADIUS } from "../../src/monster/monsters"
+import { THICK_WALL_HEIGHT, THIN_WALL_HEIGHT } from "../../src/render/dungeonMeshes"
 
 
 /**
@@ -26,6 +27,10 @@ import { THICK_WALL_HEIGHT } from "../../src/render/dungeonMeshes"
  */
 const HIDES_HERO = (THICK_WALL_HEIGHT - (HEAD_Y + HEAD_RADIUS) * LEVEL_MEEPLE_SCALE) / Math.tan(34 * Math.PI / 180)
 
+/**
+ * The same for a thin wall
+ */
+const THIN_HIDES_HERO = (THIN_WALL_HEIGHT - (HEAD_Y + HEAD_RADIUS) * LEVEL_MEEPLE_SCALE) / Math.tan(34 * Math.PI / 180)
 
 
 function level()
@@ -118,16 +123,18 @@ describe("thinWallSpace", () => {
         for (const h of thinWalls(world, slots))
         {
             const space = thinWallSpace(world, h, near)
-            const [, az] = faceCenter(world, h >> 2)
-            const [, bz] = faceCenter(world, world.twin(h) >> 2)
-            // the view looks to where z gets less
-            const behind = az < bz ? h : world.twin(h)
+            // the floor right behind the middle of the wall, the view looks to where z gets less
+            const { positions, vertex } = world.getPatch(h >> SLOT_SHIFT)
+            const local = h & ((1 << SLOT_SHIFT) - 1)
+            const x = (positions[vertex[local] * 3] + positions[vertex[next(local)] * 3]) / 2 * SCALE
+            const z = (positions[vertex[local] * 3 + 1] + positions[vertex[next(local)] * 3 + 1]) / 2 * SCALE
+            const behind = near.spaceAt(x, z - 0.02)
             if (space)
             {
                 found++
-                assert.equal(space, near.spaceOf.get(behind >> 2))
+                assert.isTrue(!behind || space === behind, String(h))
             }
-            else if (near.spaceOf.has(behind >> 2))
+            else if (behind)
             {
                 sideways++
             }
@@ -151,6 +158,41 @@ describe("thinWallSpace", () => {
         assert.isAbove(differ, 20)
     })
 
+    it("leaves no hero standing at a wall hidden behind it if it stays", () => {
+
+        const { dungeon, world, slots } = level()
+        const near = createNearWalls(world, dungeon)
+        let checked = 0
+        for (const h of thinWalls(world, slots))
+        {
+            const { positions, vertex } = world.getPatch(h >> SLOT_SHIFT)
+            const local = h & ((1 << SLOT_SHIFT) - 1)
+            const ax = positions[vertex[local] * 3] * SCALE, az = positions[vertex[local] * 3 + 1] * SCALE
+            const bx = positions[vertex[next(local)] * 3] * SCALE, bz = positions[vertex[next(local)] * 3 + 1] * SCALE
+            const length = Math.hypot(bx - ax, bz - az)
+            const space = thinWallSpace(world, h, near)
+            for (const along of [0.25, 0.5, 0.75])
+            {
+                for (const side of [-1, 1])
+                {
+                    // a hero right at the wall, on either side
+                    const x = ax + (bx - ax) * along - side * (bz - az) / length * HERO_RADIUS * 1.1
+                    const z = az + (bz - az) * along + side * (bx - ax) / length * HERO_RADIUS * 1.1
+                    const at = near.spaceAt(x, z)
+                    // the wall crosses the line of sight toward the camera close enough to hide them
+                    const crossing = bx === ax ? -1 : (x - ax) / (bx - ax)
+                    const hides = crossing > 0 && crossing < 1 && az + (bz - az) * crossing - z < THIN_HIDES_HERO
+                        && az + (bz - az) * crossing > z
+                    if (at && hides)
+                    {
+                        checked++
+                        assert.equal(space, at, `${h} at ${x.toFixed(3)}, ${z.toFixed(3)}`)
+                    }
+                }
+            }
+        }
+        assert.isAbove(checked, 50)
+    })
 })
 
 

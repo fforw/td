@@ -12,9 +12,11 @@ export const VIEW_AWAY: readonly [number, number] = [0, -1]
 
 /**
  * Least a wall has to face away from the camera to count as near, as the cosine of the angle between the view and the way
- * from the wall to the floor behind it. Walls running along the view hide next to nothing and stay up.
+ * from the wall to the floor behind it. A wall hides a strip of floor along it about that much as wide as the floor it
+ * hides straight behind it, just under a face. Only walls running so close along the view that the strip is narrower than
+ * a hero stay up. At a third, which looked like running along the view, the strip hid a hero standing at the wall.
  */
-export const NEAR_WALL_FACING = 0.35
+export const NEAR_WALL_FACING = 0.1
 
 /**
  * How far into a thick wall the cut reaches from the floor it is near for, in world units, against the view. Only cutting
@@ -322,7 +324,8 @@ export function createWallFinder(grounds: readonly { triangles: readonly number[
 
 /**
  * Returns the space the thin wall on the given global half edge is near for, 0 for none: that of the face behind it as
- * the view has it, if the wall faces the view enough.
+ * the view has it, if the wall faces the view enough. The side of the wall the face is on tells whether it is behind.
+ * Telling by the middles of the faces on both sides got it wrong for some walls running about along the view.
  */
 export function thinWallSpace(world: PatchWorld, h: number, { spaceOf, away }: NearWalls): number
 {
@@ -332,17 +335,17 @@ export function thinWallSpace(world: PatchWorld, h: number, { spaceOf, away }: N
         return 0
     }
 
-    const [ax, az] = faceCenter(world, h >> 2)
-    const [bx, bz] = faceCenter(world, twin >> 2)
-    const behind = (bx - ax) * away[0] + (bz - az) * away[1] > 0 ? twin : h
-
     const { positions, vertex } = world.getPatch(h >> SLOT_SHIFT)
     const local = h & ((1 << SLOT_SHIFT) - 1)
     const v0 = vertex[local] * 3, v1 = vertex[next(local)] * 3
     const dx = positions[v1] - positions[v0], dz = positions[v1 + 1] - positions[v0 + 1]
-    const facing = Math.abs(-dz * away[0] + dx * away[1]) / Math.hypot(dx, dz)
+    // the normal to the left of the wall along the view, and whether the face of the half edge is on the left
+    const along = -dz * away[0] + dx * away[1]
+    const [cx, cz] = faceCenter(world, h >> 2)
+    const left = dx * (cz / SCALE - positions[v0 + 1]) - dz * (cx / SCALE - positions[v0]) > 0
+    const behind = (along > 0) === left ? h : twin
 
-    return facing >= NEAR_WALL_FACING ? spaceOf.get(behind >> 2) ?? 0 : 0
+    return Math.abs(along) / Math.hypot(dx, dz) >= NEAR_WALL_FACING ? spaceOf.get(behind >> 2) ?? 0 : 0
 }
 
 

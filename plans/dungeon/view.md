@@ -21,6 +21,12 @@
   Rooms and corridors are spaces, and a wall is near for a space if floor
   of it lies right behind the wall as the view has it, and the wall faces
   the view enough. Walls running along the view stay.
+- A thin wall that runs at a slant to the view still hides a strip of
+  floor along it, so only those running so close along the view that the
+  strip is narrower than a hero stay. Letting walls stay that looked like
+  running along the view hid a hero standing at them. The side of the
+  wall a face is on tells whether it is behind, the middles of the faces
+  got that wrong for walls almost along the view.
 - At the angle of the view, a wall hides about a face of floor behind it,
   more toward the top of the screen. So looking at what is next to a wall
   is all it takes, also for rooms that aren't convex, as long as the cut
