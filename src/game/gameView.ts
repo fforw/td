@@ -1205,28 +1205,28 @@ export default class GameView implements PadTarget
      */
     private importCampaign(loaded: Campaign): void
     {
-            this.campaign = loaded
-            this.levelShown = null
-            this.selected = null
-            this.popup.hidden = true
-            this.dialog.hidden = true
-            this.hud.clear()
-            this.heroRoute = null
-            this.following = null
-            this.finished = null
-            this.level?.dispose()
-            this.level = null
-            this.levelMap = null
-            this.levelMapPopup.hidden = true
-            this.levelTarget = null
-            // the old ones hold the edits of another timeline, even for the same seed
-            this.castle?.dispose()
-            this.castle = this.createCastle()
-            this.sheet.dispose()
-            this.sheet = this.createSheet()
-            this.sim.dispose()
-            this.sim = new SimWorld(loaded.seed)
-            this.changed()
+        this.campaign = loaded
+        this.levelShown = null
+        this.selected = null
+        this.popup.hidden = true
+        this.dialog.hidden = true
+        this.hud.clear()
+        this.heroRoute = null
+        this.following = null
+        this.finished = null
+        this.level?.dispose()
+        this.level = null
+        this.levelMap = null
+        this.levelMapPopup.hidden = true
+        this.levelTarget = null
+        // the old ones hold the edits of another timeline, even for the same seed
+        this.castle?.dispose()
+        this.castle = this.createCastle()
+        this.sheet.dispose()
+        this.sheet = this.createSheet()
+        this.sim.dispose()
+        this.sim = new SimWorld(loaded.seed)
+        this.changed()
     }
 
     private renderOptions(): HTMLElement
