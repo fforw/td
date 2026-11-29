@@ -15,7 +15,7 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 import { faceCenter } from "../map/dungeonLights"
 import { entranceRoom, EXIT_HALF_SIZE, EXIT_REACH, findRoomRoles, type LevelExit } from "../map/dungeonRoles"
-import { createFloorWalls, entranceFace, type FloorSpot, type FloorWalls, moveOnFloor, seesAcross, wallAhead, wallDistance } from "../map/dungeonWays"
+import { createFloorWalls, entranceFace, type FloorSpot, type FloorWalls, moveOnFloor, seesAcross } from "../map/dungeonWays"
 import { findFireRoom, type FireRoom, SWITCH_REACH } from "../map/fireRoom"
 import { fixtureSegments } from "../map/fixtures"
 import { DUNGEON_HEIGHT, DUNGEON_WIDTH, type DungeonLevel } from "../map/generateDungeon"
@@ -24,38 +24,17 @@ import { loadItems } from "../items/itemSprite"
 import { strSprintTime } from "../meeple/character"
 import MeepleCrowd, { LEVEL_MEEPLE_SCALE, type Meeple, MEEPLE_MODELS, type MeepleLook, walkSpeedMultiplier } from "../meeple/Meeple3D"
 import { FIGURE_SCALE, LEVEL_GROWTH } from "../meeple/figureScale"
-import BruteCrowd from "../monster/BruteCrowd"
-import BurstCrowd from "../monster/BurstCrowd"
-import Bursts from "../monster/bursts"
-import BrutePack from "../monster/brutes"
-import CuboidCrowd from "../monster/CuboidCrowd"
-import ConstructCrowd from "../monster/ConstructCrowd"
-import ConstructPack from "../monster/constructs"
-import EyeCrowd from "../monster/EyeCrowd"
-import EyePack from "../monster/eyes"
-import CuboidPack, { BIG_CUBOID, mostCuboids } from "../monster/cuboids"
-import Monsters, { HERO_RADIUS, type Monster, type MonsterFloor, type MonsterKind, NOTICE_DISTANCE, type Prey } from "../monster/monsters"
+import { HERO_RADIUS, type Monster, type MonsterKind, NOTICE_DISTANCE, type Prey } from "../monster/monsters"
 import { BOUNCE, fadeShove } from "../monster/shove"
-import SoldierCrowd from "../monster/SoldierCrowd"
-import SoldierPack from "../monster/soldiers"
 import { planSpawns } from "../monster/spawns"
 import type { Deed } from "./campaignLevel"
-import BeamCrowd from "../monster/BeamCrowd"
-import WizardCrowd from "../monster/WizardCrowd"
 import FireHazard from "../monster/fireHazard"
 import FireRain from "../monster/fireRain"
-import WizardPack from "../monster/wizards"
-import SigilCrowd from "../monster/SigilCrowd"
-import FireRainCrowd from "../render/FireRainCrowd"
-import { SIGIL_RADIUS } from "../monster/sigils"
 import { createLevelMeshes, type LevelMeshes } from "../render/dungeonLevel"
 import { updateWallCut } from "../render/wallCut"
 import LevelSound from "../sound/LevelSound"
 import { EffectVoices, loadEffect, playEffect } from "../sound/effects"
-import { loadFightSounds, playBlow, playDeathCry, playHurt, ZipSounds } from "../sound/fightSounds"
-import BeamSounds from "../sound/beamSounds"
-import FireSounds from "../sound/fireSounds"
-import SigilSounds from "../sound/sigilSounds"
+import { loadFightSounds, playBlow, playHurt } from "../sound/fightSounds"
 import { mixer } from "../sound/mixer"
 import SoundSpaces from "../sound/soundSpaces"
 import GlowView from "../render/glowView"
@@ -83,6 +62,7 @@ import { POTION_TIME, traderScript } from "../scene/trader"
 import ShotView from "../items/ShotView"
 import { loadGearSounds, playBallBurst, playCast, playCatch, playThrow, playWallHit } from "../sound/gearSounds"
 import { type Gear, GEAR_USES, type GearKind, isThrown } from "./gear"
+import LevelMonsters from "./levelMonsters"
 import Shots from "./shots"
 
 const TAU = Math.PI * 2
@@ -221,11 +201,6 @@ const SHAKE_ANGLE = 0.5
  * Times a meeple who shakes their head turns it to each side
  */
 const SHAKES = 3
-
-/**
- * Room the biggest monsters on the floor take up, in world units, which keeps them out of narrow places
- */
-const BIG_MONSTER_RADIUS = BIG_CUBOID.radius
 
 /**
  * What the screen does for a moment when the hero the view is with gets hurt
@@ -463,10 +438,6 @@ export default class LevelScene
     /** ends the listening to the window */
     private readonly listening = new AbortController()
     private readonly pickUpSound = new EffectVoices(PICK_UP_SOUND, PICK_UP_VOICES, PICK_UP_GAP)
-    private readonly zipSounds = new ZipSounds()
-    private readonly beamSounds = new BeamSounds()
-    private readonly fireSounds = new FireSounds()
-    private readonly sigilSounds = new SigilSounds()
 
     /** null until the level is there */
     private level: DungeonLevel | null = null
@@ -483,22 +454,7 @@ export default class LevelScene
     /** the hero the view is with was close enough to take an exit in the last frame */
     private atExit = false
     private crowd: MeepleCrowd | null = null
-    private monsters: Monsters | null = null
-    private cuboids: CuboidPack | null = null
-    private cuboidCrowd: CuboidCrowd | null = null
-    private eyes: EyePack | null = null
-    private eyeCrowd: EyeCrowd | null = null
-    private constructs: ConstructPack | null = null
-    private constructCrowd: ConstructCrowd | null = null
-    private brutes: BrutePack | null = null
-    private bruteCrowd: BruteCrowd | null = null
-    private soldiers: SoldierPack | null = null
-    private soldierCrowd: SoldierCrowd | null = null
-    private wizards: WizardPack | null = null
-    private wizardCrowd: WizardCrowd | null = null
-    private beamCrowd: BeamCrowd | null = null
-    private sigilCrowd: SigilCrowd | null = null
-    private fireCrowd: FireRainCrowd | null = null
+    private horde: LevelMonsters | null = null
     /** null for a level without one */
     private fireRoom: FireRoom | null = null
     private hazard: FireHazard | null = null
@@ -508,8 +464,6 @@ export default class LevelScene
         wallDistance: () => Infinity
     })
     private lever: SwitchView | null = null
-    private readonly bursts = new Bursts()
-    private burstCrowd: BurstCrowd | null = null
     private readonly marks = new HeroMarks()
     private slots: number[] = []
     private entrance = 0
@@ -768,18 +722,8 @@ export default class LevelScene
         }
     }
 
-    private addMonsters({ rooms, corridors }: DungeonLevel, { world, field }: LevelMeshes, seed: number, solid: Float64Array): void
+    private addMonsters({ rooms, corridors }: DungeonLevel, meshes: LevelMeshes, seed: number, solid: Float64Array): void
     {
-        const walls = this.solidWalls!
-        const seeing = this.floorWalls!
-        const bigWalls = createFloorWalls(solid, BIG_MONSTER_RADIUS)
-        // chests may stand in a sigil or in fire
-        const sigilWalls = createFloorWalls(seeing.segments, SIGIL_RADIUS)
-        const floor: MonsterFloor = {
-            // flying ones go over chests
-            move: (monster, dx, dz) => moveOnFloor(world, monster.kind.flying ? seeing : monster.kind.big ? bigWalls : walls, monster, dx, dz),
-            sees: (x0, z0, x1, z1) => seesAcross(seeing, x0, z0, x1, z1)
-        }
         // nothing in the room the heroes come in by, nor in those nobody can get to
         const { depths, mainPath } = findRoomRoles(rooms, corridors)
         const closed = new Set(depths.flatMap((depth, room) => depth === Infinity ? [room] : []))
@@ -792,74 +736,9 @@ export default class LevelScene
         const plan = planSpawns({ rooms, closed, limited: new Set(this.fireRoom ? [this.fireRoom.room] : []) }, new Prando(seed))
         // the plan is the same for the seed, and those on known floor get left out of it
         const spawns = inUnexplored(plan.flatMap(({ spawns }) => spawns), this.exploration!)
-
-        const cuboids = new CuboidPack(floor)
-        const eyes = new EyePack(floor)
-        const constructs = new ConstructPack(floor)
-        const brutes = new BrutePack(floor)
-        const soldiers = new SoldierPack(floor)
-        const wizards = new WizardPack({
-            ...floor,
-            wallDistance: (x, z) => wallDistance(sigilWalls, x, z),
-            wallAhead: (x, z, dirX, dirZ, most) => wallAhead(seeing, x, z, dirX, dirZ, most)
-        })
-        for (const spawn of spawns)
-        {
-            const [x, z] = faceCenter(world, spawn.face)
-            switch (spawn.species)
-            {
-                case "cuboid":
-                    cuboids.add(spawn.kind, spawn.face, x, z)
-                    break
-                case "eye":
-                    eyes.add(spawn.kind, spawn.face, x, z)
-                    break
-                case "construct":
-                    constructs.add(spawn.kind, spawn.face, x, z)
-                    break
-                case "brute":
-                    brutes.add(spawn.kind, spawn.face, x, z)
-                    break
-                case "soldier":
-                    soldiers.add(spawn.kind, spawn.face, x, z, this.outside.monsterSkill)
-                    break
-                case "wizard":
-                    wizards.add(spawn.kind, spawn.face, x, z, this.outside.monsterSkill)
-                    break
-            }
-        }
-
-        const cuboidCrowd = new CuboidCrowd(mostCuboids(spawns.flatMap(spawn => spawn.species === "cuboid" ? [spawn.kind] : [])), field)
-        const eyeCrowd = new EyeCrowd(spawns.filter(({ species }) => species === "eye").length, field)
-        const constructCrowd = new ConstructCrowd(spawns.filter(({ species }) => species === "construct").length, field)
-        const bruteCrowd = new BruteCrowd(field)
-        const soldierCrowd = new SoldierCrowd(field)
-        const wizardCrowd = new WizardCrowd(field)
-        const beamCrowd = new BeamCrowd(wizards.members.filter(({ kind }) => kind.robe === "purple").length)
-        const sigilCrowd = new SigilCrowd()
-        const fireCrowd = new FireRainCrowd()
-        this.scene.add(cuboidCrowd.group, eyeCrowd.group, constructCrowd.group, bruteCrowd.group, soldierCrowd.group, wizardCrowd.group, sigilCrowd.group,
-            fireCrowd.group, beamCrowd.group)
-        this.cuboids = cuboids
-        this.cuboidCrowd = cuboidCrowd
-        this.eyes = eyes
-        this.eyeCrowd = eyeCrowd
-        this.constructs = constructs
-        this.constructCrowd = constructCrowd
-        this.brutes = brutes
-        this.bruteCrowd = bruteCrowd
-        this.soldiers = soldiers
-        this.soldierCrowd = soldierCrowd
-        this.wizards = wizards
-        this.wizardCrowd = wizardCrowd
-        this.beamCrowd = beamCrowd
-        this.sigilCrowd = sigilCrowd
-        this.fireCrowd = fireCrowd
-
-        this.monsters = new Monsters([cuboids, eyes, constructs, brutes, soldiers, wizards], floor, [this.hazardFire])
-        const burstCrowd = new BurstCrowd(field)
-        this.scene.add(burstCrowd.mesh)
-        this.burstCrowd = burstCrowd
+        const horde = new LevelMonsters(meshes, spawns, this.solidWalls!, this.floorWalls!, solid, this.hazardFire, this.outside.monsterSkill)
+        this.scene.add(...horde.groups)
+        this.horde = horde
     }
 
     /**
@@ -1107,7 +986,7 @@ export default class LevelScene
         const room = this.level?.rooms.find(faces => faces.includes(hero.face))
         if (room)
         {
-            this.monsters?.smiteOn(new Set(room))
+            this.horde?.monsters.smiteOn(new Set(room))
         }
     }
 
@@ -1838,12 +1717,12 @@ export default class LevelScene
     godFind(kind: MonsterKind): GodFind
     {
         const hero = this.focus !== null ? this.shown.get(this.focus) : undefined
-        const { meshes, monsters, level } = this
-        if (!hero || hero.hp === 0 || !meshes || !monsters || this.inFight(this.focus!))
+        const { meshes, horde, level } = this
+        if (!hero || hero.hp === 0 || !meshes || !horde || this.inFight(this.focus!))
         {
             return "busy"
         }
-        const all = monsters.packs.flatMap(({ members }) => members as Monster[])
+        const all = horde.monsters.packs.flatMap(({ members }) => members as Monster[])
         const { x, z } = hero.meeple.position
         const target = nearestOfKind(all, kind, x, z)
         if (!target)
@@ -1909,11 +1788,12 @@ export default class LevelScene
 
     private updateMonsters(time: number, delta: number): void
     {
-        const { monsters, shown } = this
-        if (!monsters)
+        const { horde, shown } = this
+        if (!horde)
         {
             return
         }
+        const { monsters } = horde
         // the fallen are no prey anymore
         const heroes = [...shown.entries()].filter(([, hero]) => hero.hp > 0)
         for (const [, { meeple, control, prey }] of heroes)
@@ -1965,36 +1845,11 @@ export default class LevelScene
             hero.unseenTime = monsters.sees(prey) ? 0 : hero.unseenTime + delta
         }
         this.updateShots(delta)
-        this.cuboidCrowd!.update(this.cuboids!.members, time)
-        const eyes = this.eyes!
-        this.eyeCrowd!.update(eyes.members, eyes.bolts, eyes.sparks, time)
-        this.constructCrowd!.update(this.constructs!.members, time)
-        this.zipSounds.update(this.constructs!.members)
-
-        const { bursts } = this
-        const deaths = monsters.packs.flatMap(pack => pack.deaths.splice(0))
-        for (const death of deaths)
+        const deaths = horde.show(time, delta)
+        for (let i = 0; i < deaths; i++)
         {
-            bursts.add(death)
             this.outside.achieve("kill")
-            if (death.kind.deathCry)
-            {
-                playDeathCry()
-            }
         }
-        // brutes keep their club a while
-        this.bruteCrowd!.update(this.brutes!.members, deaths, bursts, delta)
-        this.soldierCrowd!.update(this.soldiers!.members, delta)
-        this.wizardCrowd!.update(this.wizards!.members, delta)
-        this.beamSounds.update(this.wizards!.beams)
-        this.beamCrowd!.update(this.wizards!.beams, (wizard, out) => this.wizardCrowd!.findTip(wizard, out), time, delta)
-        this.sigilSounds.update(this.wizards!.sigils)
-        this.sigilCrowd!.update(this.wizards!.sigils)
-        const fire = [...this.wizards!.fire.drops, ...this.hazardFire.drops]
-        this.fireSounds.update(fire)
-        this.fireCrowd!.update(fire)
-        bursts.update(delta)
-        this.burstCrowd!.update(bursts.particles)
     }
 
     /**
@@ -2002,12 +1857,12 @@ export default class LevelScene
      */
     private updateShots(delta: number): void
     {
-        const { shots, monsters, shotView } = this
-        if (!shots || !monsters)
+        const { shots, horde, shotView } = this
+        if (!shots || !horde)
         {
             return
         }
-        const { hits, walls, flashes } = shots.update(delta, monsters)
+        const { hits, walls, flashes } = shots.update(delta, horde.monsters)
         if (hits.length > 0)
         {
             playBlow(hits)
@@ -2239,7 +2094,7 @@ export default class LevelScene
         {
             this.keys.release()
             // the drones start again with the next frame
-            this.beamSounds.stop()
+            this.horde?.stopSounds()
         }
         this.sound?.setRunning(running)
         this.lastFrame = performance.now() / 1000
@@ -2277,8 +2132,7 @@ export default class LevelScene
      */
     private glowing(): boolean
     {
-        const { wizards, constructs, beamCrowd, hazardFire } = this
-        return hazardFire.drops.length > 0 || !!constructs && constructs.members.length > 0 || !!wizards && (wizards.fire.drops.length > 0 || wizards.sigils.length > 0) || !!beamCrowd?.visible
+        return this.hazardFire.drops.length > 0 || !!this.horde?.glowing()
     }
 
     /**
