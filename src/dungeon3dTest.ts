@@ -12,6 +12,8 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 import { loadLevel } from "./dungeonPage"
 import { loadItems } from "./items/itemSprite"
+import { ELEMENT_COLORS, ELEMENTS } from "./game/gear"
+import { FLY_HEIGHT } from "./items/ShotView"
 import { faceCenter } from "./map/dungeonLights"
 import type { DungeonLevel } from "./map/generateDungeon"
 import type PatchWorld from "./map/PatchWorld"
@@ -27,6 +29,8 @@ import {
     heroBurn,
     hideHeroLight,
     moveHeroLight,
+    type MovingLight,
+    setMovingLights,
     steadyLights,
     updateLightField
 } from "./render/dungeonLighting"
@@ -52,6 +56,15 @@ const MEEPLES = 40
 const WALK_AHEAD_SPEED = MEEPLE_SCALE * 1.5
 
 const AMBIENT = 0.2
+
+/**
+ * Moving lights circling the hero, one per element as glowing balls have them: how far from the hero in world units, how
+ * fast in radians per second, how far they reach and how bright they are
+ */
+const CIRCLE_RADIUS = 0.7
+const CIRCLE_SPEED = 1.2
+const CIRCLE_REACH = 1.3
+const CIRCLE_LIGHT = 0.8
 
 /**
  * Camera offset from what it looks at for space=N, as the view in levels has it in game/levelScene.ts: 34 degrees above
@@ -246,6 +259,25 @@ function show(level: DungeonLevel): void
     const heroLightLabel = document.createElement("label")
     heroLightLabel.append(heroLight, " hero light")
 
+    const circling = document.createElement("input")
+    circling.type = "checkbox"
+    circling.className = "circling"
+    circling.addEventListener("change", () => {
+        if (!circling.checked)
+        {
+            setMovingLights(field, segments, [])
+        }
+    })
+    const circlingLabel = document.createElement("label")
+    circlingLabel.append(circling, " balls")
+    const balls: MovingLight[] = ELEMENTS.map(element => ({
+        x: 0,
+        z: 0,
+        height: FLY_HEIGHT,
+        reach: CIRCLE_REACH,
+        color: new Color(ELEMENT_COLORS[element].glow).multiplyScalar(CIRCLE_LIGHT)
+    }))
+
     const { lights } = lighting!
     let lightMode = "flicker"
     const lightModes = ["off", "flicker", "disco"].flatMap(mode => {
@@ -264,7 +296,7 @@ function show(level: DungeonLevel): void
         label.append(radio, ` ${mode}`)
         return [" ", label]
     })
-    document.getElementById("ui")!.append(button, " ", heroLightLabel, ...lightModes)
+    document.getElementById("ui")!.append(button, " ", heroLightLabel, " ", circlingLabel, ...lightModes)
 
     const timer = new Timer()
     const step = new Vector3()
@@ -300,6 +332,15 @@ function show(level: DungeonLevel): void
                 heroLight.checked = false
                 hideHeroLight(field)
             }
+        }
+        if (hero && circling.checked)
+        {
+            balls.forEach((ball, index) => {
+                const angle = timer.getElapsed() * CIRCLE_SPEED + index / balls.length * TAU
+                ball.x = hero.x + Math.cos(angle) * CIRCLE_RADIUS
+                ball.z = hero.z + Math.sin(angle) * CIRCLE_RADIUS
+            })
+            setMovingLights(field, segments, balls)
         }
         if (lightMode === "flicker")
         {
