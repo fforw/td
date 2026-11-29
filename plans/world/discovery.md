@@ -121,9 +121,9 @@ Heroes do everything that happens inside a discovered patch.
   explorers have discovered enough of it, and the popup for the job says
   so.
 - A job targets a point of interest of a known patch other than the
-  castle, one hero per job. It is a journey of days per ring, after which
-  the hero waits at the target until told to enter, for as long as that
-  takes.
+  castle, one hero per job. It takes the days an explorer of base speed
+  would take on the route (`jobDays()`), after which the hero waits at
+  the target until told to enter, for as long as that takes.
 - Entering a dungeon takes them into [its level](levels.md#entering-a-level).
   Other kinds have no levels yet, and entering those brings the hero
   straight back with a report.

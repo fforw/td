@@ -5,11 +5,6 @@ import { price, returnToTavern, updateTavern } from "./tavern"
 import { gainXp } from "./campaignLevel"
 
 /**
- * Days per patch of distance from the castle for a job of a hero
- */
-const DAYS_PER_PATCH = 3
-
-/**
  * Highest route cost of a mission that takes one day, and the route cost per further day. Measured on generated
  * worlds: routes to the first targets cost up to about 200, straight ones a ring further out about as much, and every
  * ring adds about 60 to 80. Routes around a lake can land a few days later.
@@ -73,17 +68,6 @@ export function missionDays(explorer: Pick<Explorer, "speed">, cost: number): nu
 {
     const effort = cost / Math.max(1, explorer.speed)
     return 1 + Math.max(0, Math.ceil((effort - FIRST_DAY_COST) / DAY_COST))
-}
-
-
-/**
- * Days to get from the castle to the patch at the given speed
- */
-export function travelDays(target: string, speed: number): number
-{
-    const [q, r] = parseKey(target)
-    const distance = Math.max(Math.abs(q), Math.abs(r))
-    return Math.max(1, Math.ceil(distance * DAYS_PER_PATCH / speed))
 }
 
 

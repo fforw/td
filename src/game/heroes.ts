@@ -5,7 +5,7 @@ import { type Campaign, type Hero, type Job, overworld, type PatchKind } from ".
 import { campaignLevel, type Deed, gainXp } from "./campaignLevel"
 import { baseGearUpTo, type GearKind, spendGear } from "./gear"
 import { reverseWay } from "./journey"
-import { type MissionRoute, travelDays } from "./missions"
+import { missionDays, type MissionRoute } from "./missions"
 
 /**
  * Mixed into the campaign seed for the heroes
@@ -55,11 +55,12 @@ export function isAway(campaign: Campaign, hero: Hero): boolean
 
 
 /**
- * Days a hero takes to get to the patch of a job
+ * Days a hero takes to get to the patch of a job on a route of the given cost, as long as an explorer of the base speed
+ * would take
  */
-export function jobDays(target: string): number
+export function jobDays(cost: number): number
 {
-    return travelDays(target, 1)
+    return missionDays({ speed: 1 }, cost)
 }
 
 
@@ -78,9 +79,9 @@ export function hasArrived({ day }: Campaign, job: Job): boolean
  * @param campaign  campaign
  * @param heroId    id of the hero
  * @param target    key of the target patch
- * @param route     route over known patches, without one the hero gets there unseen
+ * @param route     route over known patches, without one the hero gets there unseen in a day
  */
-export function startJob(campaign: Campaign, heroId: number, target: string, route?: Pick<MissionRoute, "reachable" | "way">): void
+export function startJob(campaign: Campaign, heroId: number, target: string, route?: Pick<MissionRoute, "reachable" | "cost" | "way">): void
 {
     const hero = campaign.heroes.find(h => h.id === heroId)
     if (!hero)
@@ -103,7 +104,7 @@ export function startJob(campaign: Campaign, heroId: number, target: string, rou
         heroId,
         target,
         startDay: campaign.day,
-        endDay: campaign.day + jobDays(target),
+        endDay: campaign.day + jobDays(route?.cost ?? 0),
         ...(route?.way ? { way: route.way } : {})
     })
 }
@@ -305,9 +306,10 @@ export function returnHome(campaign: Campaign, heroId: number): void
     {
         throw new Error("Hero " + heroId + " isn't at a target")
     }
+    const days = job.endDay - job.startDay
     job.returning = true
     job.startDay = campaign.day
-    job.endDay = campaign.day + jobDays(job.target)
+    job.endDay = campaign.day + days
     if (job.way)
     {
         job.way = reverseWay(job.way)

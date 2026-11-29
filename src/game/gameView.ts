@@ -1510,7 +1510,7 @@ export default class GameView implements PadTarget
                 className: "launch",
                 disabled: pickedHero === null || !route?.reachable,
                 onclick: () => route && this.sendHero(route)
-            }, route ? "Launch mission · " + jobDays(key) + "d" : "Looking for a way…")
+            }, route ? "Launch mission · " + jobDays(route.cost) + "d" : "Looking for a way…")
         )
     }
 

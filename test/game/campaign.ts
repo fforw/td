@@ -307,8 +307,9 @@ describe("Heroes", () => {
 
         const campaign = createCampaign(21)
         const hero = campaign.heroes[0]
-        const days = jobDays("1/0")
-        startJob(campaign, hero.id, "1/0")
+        const days = jobDays(300)
+        assert(days > 1)
+        startJob(campaign, hero.id, "1/0", { reachable: true, cost: 300 })
         const [job] = campaign.jobs
         assert(isAway(campaign, hero))
 
@@ -528,10 +529,11 @@ describe("Heroes", () => {
 
         const campaign = createCampaign(21)
         const hero = campaign.heroes[0]
-        const days = jobDays("1/0")
-        startJob(campaign, hero.id, "1/0", { reachable: true, way: [0, 0, 5, 5, 9, 5] })
+        const days = jobDays(300)
+        startJob(campaign, hero.id, "1/0", { reachable: true, cost: 300, way: [0, 0, 5, 5, 9, 5] })
         const [job] = campaign.jobs
-        for (let i = 0; i < days; i++)
+        // waiting at the target doesn't make the way back longer
+        for (let i = 0; i < days + 2; i++)
         {
             advanceDay(campaign)
         }
@@ -574,7 +576,7 @@ describe("Heroes", () => {
     it("keeps the way of a job", () => {
 
         const campaign = createCampaign(21)
-        startJob(campaign, campaign.heroes[0].id, "1/0", { reachable: true, way: [0, 0, 5, 5] })
+        startJob(campaign, campaign.heroes[0].id, "1/0", { reachable: true, cost: 100, way: [0, 0, 5, 5] })
         assert.deepEqual(campaign.jobs[0].way, [0, 0, 5, 5])
     })
 
@@ -585,7 +587,7 @@ describe("Heroes", () => {
         let error: Error | null = null
         try
         {
-            startJob(campaign, hero.id, "1/0", { reachable: false, way: [0, 0, 5, 5] })
+            startJob(campaign, hero.id, "1/0", { reachable: false, cost: 100, way: [0, 0, 5, 5] })
         }
         catch (e)
         {
