@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { faceCenter } from "../../src/map/dungeonLights"
 import { wallGround } from "../../src/map/dungeonWalls"
-import { generateDungeon } from "../../src/map/generateDungeon"
+import { DUNGEON_HEIGHT, DUNGEON_WIDTH, generateDungeon } from "../../src/map/generateDungeon"
 import { EdgeType } from "../../src/map/geometry"
 import {
     createNearWalls,
@@ -10,7 +10,7 @@ import {
     THICK_WALL_CUT_DEPTH,
     thickWallCuts,
     thinWallEndSpaces,
-    thinWallSpace,
+    thinWallSpaces,
     VIEW_AWAY
 } from "../../src/map/nearWalls"
 import PatchWorld, { SLOT_SHIFT } from "../../src/map/PatchWorld"
@@ -113,7 +113,7 @@ describe("createNearWalls", () => {
 })
 
 
-describe("thinWallSpace", () => {
+describe("thinWallSpaces", () => {
 
     it("gives the space behind a wall that faces the view", () => {
 
@@ -122,7 +122,7 @@ describe("thinWallSpace", () => {
         let found = 0, sideways = 0
         for (const h of thinWalls(world, slots))
         {
-            const space = thinWallSpace(world, h, near)
+            const [space] = thinWallSpaces(world, h, near)
             // the floor right behind the middle of the wall, the view looks to where z gets less
             const { positions, vertex } = world.getPatch(h >> SLOT_SHIFT)
             const local = h & ((1 << SLOT_SHIFT) - 1)
@@ -152,8 +152,9 @@ describe("thinWallSpace", () => {
         for (const h of thinWalls(world, slots))
         {
             // a wall faces both views or none
-            assert.equal(thinWallSpace(world, h, near) === 0, thinWallSpace(world, h, back) === 0)
-            differ += Number(thinWallSpace(world, h, near) !== thinWallSpace(world, h, back))
+            const [space] = thinWallSpaces(world, h, near), [other] = thinWallSpaces(world, h, back)
+            assert.equal(space === 0, other === 0)
+            differ += Number(space !== other)
         }
         assert.isAbove(differ, 20)
     })
@@ -170,28 +171,58 @@ describe("thinWallSpace", () => {
             const ax = positions[vertex[local] * 3] * SCALE, az = positions[vertex[local] * 3 + 1] * SCALE
             const bx = positions[vertex[next(local)] * 3] * SCALE, bz = positions[vertex[next(local)] * 3 + 1] * SCALE
             const length = Math.hypot(bx - ax, bz - az)
-            const space = thinWallSpace(world, h, near)
+            const spaces = thinWallSpaces(world, h, near)
             for (const along of [0.25, 0.5, 0.75])
             {
                 for (const side of [-1, 1])
                 {
-                    // a hero right at the wall, on either side
-                    const x = ax + (bx - ax) * along - side * (bz - az) / length * HERO_RADIUS * 1.1
-                    const z = az + (bz - az) * along + side * (bx - ax) / length * HERO_RADIUS * 1.1
-                    const at = near.spaceAt(x, z)
-                    // the wall crosses the line of sight toward the camera close enough to hide them
-                    const crossing = bx === ax ? -1 : (x - ax) / (bx - ax)
-                    const hides = crossing > 0 && crossing < 1 && az + (bz - az) * crossing - z < THIN_HIDES_HERO
-                        && az + (bz - az) * crossing > z
-                    if (at && hides)
+                    for (const distance of [HERO_RADIUS * 1.1, THIN_HIDES_HERO / 2])
                     {
-                        checked++
-                        assert.equal(space, at, `${h} at ${x.toFixed(3)}, ${z.toFixed(3)}`)
+                        // a hero at the wall or a bit away from it, on either side
+                        const x = ax + (bx - ax) * along - side * (bz - az) / length * distance
+                        const z = az + (bz - az) * along + side * (bx - ax) / length * distance
+                        const at = near.spaceAt(x, z)
+                        // the wall crosses the line of sight toward the camera close enough to hide them
+                        const crossing = bx === ax ? -1 : (x - ax) / (bx - ax)
+                        const hides = crossing > 0 && crossing < 1 && az + (bz - az) * crossing - z < THIN_HIDES_HERO
+                            && az + (bz - az) * crossing > z
+                        if (at && hides)
+                        {
+                            checked++
+                            assert.include(spaces, at, `${h} at ${x.toFixed(3)}, ${z.toFixed(3)}`)
+                        }
                     }
                 }
             }
         }
         assert.isAbove(checked, 50)
+    })
+
+    it("gets cut for the space behind a narrow strip of another one", () => {
+
+        // a pointed room pokes into another one with a zigzag wall, the hero stands beyond its tip and its far wall
+        const dungeon = generateDungeon(4177009358, FACE_SIZE, DUNGEON_WIDTH, DUNGEON_HEIGHT)
+        const world = new PatchWorld()
+        const slots = dungeon.patches.map(patch => world.add(patch))
+        const near = createNearWalls(world, dungeon)
+        for (const [x, z] of [[1.390, 3.928], [1.288, 3.329]])
+        {
+            const at = near.spaceAt(x, z)
+            const hiding = thinWalls(world, slots).filter(h => {
+                const { positions, vertex } = world.getPatch(h >> SLOT_SHIFT)
+                const local = h & ((1 << SLOT_SHIFT) - 1)
+                const ax = positions[vertex[local] * 3] * SCALE, az = positions[vertex[local] * 3 + 1] * SCALE
+                const bx = positions[vertex[next(local)] * 3] * SCALE, bz = positions[vertex[next(local)] * 3 + 1] * SCALE
+                const crossing = bx === ax ? -1 : (x - ax) / (bx - ax)
+                const wallZ = az + (bz - az) * crossing
+                return crossing > 0 && crossing < 1 && wallZ > z && wallZ - z < THIN_HIDES_HERO
+            })
+            assert.isAtLeast(hiding.length, 2)
+            for (const h of hiding)
+            {
+                assert.include(thinWallSpaces(world, h, near), at, `${h} at ${x}, ${z}`)
+            }
+        }
     })
 })
 
@@ -202,7 +233,7 @@ describe("thinWallEndSpaces", () => {
 
         const { dungeon, world, slots } = level()
         const near = createNearWalls(world, dungeon)
-        const walls = thinWalls(world, slots).filter(h => thinWallSpace(world, h, near))
+        const walls = thinWalls(world, slots).filter(h => thinWallSpaces(world, h, near)[0])
         const ends = thinWallEndSpaces(world, slots, near)
         assert.isAtLeast(ends.size, walls.length / 2)
         assert.isAtMost(ends.size, walls.length * 2)

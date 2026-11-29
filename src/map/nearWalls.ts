@@ -26,9 +26,15 @@ export const NEAR_WALL_FACING = 0.1
 export const THICK_WALL_CUT_DEPTH = 1.2
 
 /**
- * Distance between the places to look for floor at behind a thick wall, in world units
+ * Distance between the places to look for floor at behind a wall, in world units
  */
 const FLOOR_STEP = 0.1
+
+/**
+ * How far behind a thin wall to look for the next space, in world units: a bit more than a thin wall hides a hero at the
+ * angle of the view
+ */
+const THIN_WALL_REACH = 0.6
 
 /**
  * Makes one key of the two coordinates of a cell, more than levels are wide in world units
@@ -323,16 +329,21 @@ export function createWallFinder(grounds: readonly { triangles: readonly number[
 }
 
 /**
- * Returns the space the thin wall on the given global half edge is near for, 0 for none: that of the face behind it as
- * the view has it, if the wall faces the view enough. The side of the wall the face is on tells whether it is behind.
- * Telling by the middles of the faces on both sides got it wrong for some walls running about along the view.
+ * Returns the spaces the thin wall on the given global half edge is near for, [0, 0] for none: that of the face behind it
+ * as the view has it, if the wall faces the view enough, and the next space behind that within what the wall hides. The
+ * side of the wall the face is on tells whether it is behind. Telling by the middles of the faces on both sides got it
+ * wrong for some walls running about along the view.
+ *
+ * The next space counts where a narrow strip of another space lies between the wall and the open one, as where a pointed
+ * room pokes into another one. The wall would else stay standing in front of the open space.
  */
-export function thinWallSpace(world: PatchWorld, h: number, { spaceOf, away }: NearWalls): number
+export function thinWallSpaces(world: PatchWorld, h: number, { spaceOf, spaceAt, away }: NearWalls): NearSpaces
 {
+    const spaces: NearSpaces = [0, 0]
     const twin = world.twin(h)
     if (twin < 0)
     {
-        return 0
+        return spaces
     }
 
     const { positions, vertex } = world.getPatch(h >> SLOT_SHIFT)
@@ -345,7 +356,31 @@ export function thinWallSpace(world: PatchWorld, h: number, { spaceOf, away }: N
     const left = dx * (cz / SCALE - positions[v0 + 1]) - dz * (cx / SCALE - positions[v0]) > 0
     const behind = (along > 0) === left ? h : twin
 
-    return Math.abs(along) / Math.hypot(dx, dz) >= NEAR_WALL_FACING ? spaceOf.get(behind >> 2) ?? 0 : 0
+    const first = spaceOf.get(behind >> 2) ?? 0
+    if (Math.abs(along) / Math.hypot(dx, dz) < NEAR_WALL_FACING || !first)
+    {
+        return spaces
+    }
+    spaces[0] = first
+
+    // the closest other space straight behind the wall, looked for along the inner part of it, as from its ends the view
+    // gets past the walls it meets to spaces beside it
+    const steps = Math.round(THIN_WALL_REACH / FLOOR_STEP)
+    let closest = steps + 1
+    for (const share of [0.25, 0.5, 0.75])
+    {
+        const x = (positions[v0] + dx * share) * SCALE, z = (positions[v0 + 1] + dz * share) * SCALE
+        for (let step = 1; step < closest; step++)
+        {
+            const space = spaceAt(x + away[0] * step * FLOOR_STEP, z + away[1] * step * FLOOR_STEP)
+            if (space && space !== first)
+            {
+                spaces[1] = space
+                closest = step
+            }
+        }
+    }
+    return spaces
 }
 
 
@@ -354,7 +389,7 @@ export function thinWallSpace(world: PatchWorld, h: number, { spaceOf, away }: N
  *
  * @return spaces by "x,z" of the ends in world units, only for ends of walls that are near for some space
  */
-export function thinWallEndSpaces(world: PatchWorld, slots: readonly number[], near: NearWalls): Map<string, NearSpaces>
+export function thinWallEndSpaces(world: PatchWorld, slots: readonly number[], walls: NearWalls): Map<string, NearSpaces>
 {
     const spaces = new Map<string, NearSpaces>()
     for (const slot of slots)
@@ -367,10 +402,10 @@ export function thinWallEndSpaces(world: PatchWorld, slots: readonly number[], n
             {
                 continue
             }
-            const space = thinWallSpace(world, base | h, near)
-            if (space)
+            const near = thinWallSpaces(world, base | h, walls)
+            const v0 = vertex[h] * 3, v1 = vertex[next(h)] * 3
+            for (const space of near.filter(space => space))
             {
-                const v0 = vertex[h] * 3, v1 = vertex[next(h)] * 3
                 addSpace(spaces, positions[v0] * SCALE + "," + positions[v0 + 1] * SCALE, space)
                 addSpace(spaces, positions[v1] * SCALE + "," + positions[v1 + 1] * SCALE, space)
             }

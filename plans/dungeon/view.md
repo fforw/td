@@ -49,6 +49,10 @@
   within that depth. Else a narrow strip of another space between a wall
   and the open space leaves the wall standing in front of the open one.
   Where more spaces than two lie behind a triangle, the closest ones win.
+- Thin walls take the next space behind the first one as well, as far as
+  a thin wall hides a hero. Where a pointed room pokes into another one
+  with a zigzag wall, the wall beyond its tip stood in front of the room
+  around it and hid a hero there.
 - Near walls of the open space turn see-through and stay where they are
   (`render/wallCut.ts`). Lowering them to a curb looked wrong in motion.
 - Walls are drawn twice from the same geometry, one mesh without what is

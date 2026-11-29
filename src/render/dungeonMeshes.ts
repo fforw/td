@@ -18,7 +18,7 @@ import {
     type NearWalls,
     thickWallCuts,
     thinWallEndSpaces,
-    thinWallSpace
+    thinWallSpaces
 } from "../map/nearWalls"
 import type PatchWorld from "../map/PatchWorld"
 import { SLOT_SHIFT } from "../map/PatchWorld"
@@ -553,7 +553,7 @@ export function createThinWalls(
                 rotation.setFromAxisAngle(up, Math.atan2(z0 - z1, x1 - x0)),
                 scale.set(length + reach0 + reach1, THIN_WALL_HEIGHT, THIN_WALL_THICKNESS)
             ))
-            nearSpace.push(near ? thinWallSpace(world, base | h, near) : 0, 0)
+            nearSpace.push(...(near ? thinWallSpaces(world, base | h, near) : NO_SPACES))
         }
     }
 
