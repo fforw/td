@@ -53,10 +53,19 @@ function startOver(): void
     showHp(maxHp)
 }
 
-const level = new LevelScene(seed, () => {}, startOver, (_, hp) => showHp(hp), startOver, {}, (_, found) => {
-    gold += found
-    showHp(shownHp)
-}, () => {}, undefined, () => {}, {
+const level = new LevelScene(seed, {}, undefined, {
+    moved: () => {},
+    left: startOver,
+    hpChanged: (_, hp) => showHp(hp),
+    fell: startOver,
+    looted: (_, found) => {
+        gold += found
+        showHp(shownHp)
+    },
+    exitNearChanged: () => {},
+    explored: () => {},
+    sceneChanged: () => box.show(level.playingScene),
+    factsChanged: () => {},
     monsterSkill: 0,
     achieve: () => {},
     knows: concept => concepts.has(concept),
@@ -83,7 +92,7 @@ const level = new LevelScene(seed, () => {}, startOver, (_, hp) => showHp(hp), s
         hero.currentGear = index
         showHp(shownHp)
     }
-}, () => box.show(level.playingScene))
+})
 const box = new SceneBox(actor => level.actorOnScreen(actor))
 document.body.prepend(level.element)
 document.body.append(box.element)

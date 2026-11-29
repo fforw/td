@@ -311,6 +311,24 @@ export interface LevelHero extends Pick<Meeple, "item" | "leftItem">
  */
 export interface LevelOutside
 {
+    /** a hero got to a face */
+    moved(id: number, face: number): void
+    /** a hero took an exit */
+    left(id: number): void
+    /** a hero got hurt or healed, with the hit points left */
+    hpChanged(id: number, hp: number): void
+    /** a hero has no hit points left */
+    fell(id: number): void
+    /** a hero picked something up or opened a chest, with the gold they got */
+    looted(id: number, gold: number): void
+    /** the hero the view is with got close enough to an exit to take it, or isn't anymore */
+    exitNearChanged(): void
+    /** heroes got to see more of the level, with the new Exploration.encode() */
+    explored(explored: string): void
+    /** a scene started, ended or waits on something else */
+    sceneChanged(): void
+    /** scenes found out or decided something, with all facts, see setFacts() */
+    factsChanged(facts: string[]): void
     gold(id: number): number
     /** takes gold from a hero */
     pay(id: number, gold: number): void
@@ -478,8 +496,6 @@ export default class LevelScene
     private playing: Playing | null = null
     /** what scenes found out or decided, see setFacts() */
     private readonly facts = new Set<string>()
-    /** called with all facts when there are new ones */
-    onFacts: ((facts: string[]) => void) | null = null
     /** TEMP god mode: the map shows everything, see LevelMapState */
     revealed = false
     private readonly sceneTarget = new Vector3()
@@ -516,31 +532,15 @@ export default class LevelScene
 
     /**
      * @param seed      seed of the level
-     * @param onMoved   called when a hero got to a face
-     * @param onLeft    called when a hero took an exit
-     * @param onHurt    called with the hit points left when a hero got hurt or healed
-     * @param onFallen  called when a hero has no hit points left
      * @param opened    what happened to the chests of the level before, gets changed along with them
-     * @param onLoot    called when that changed, with the hero and the gold they picked up
-     * @param onExitNear called when the hero the view is with got close enough to an exit to take it, or isn't anymore
      * @param explored  where heroes have been before, see Exploration.encode()
-     * @param onExplored called with the new Exploration.encode() when heroes got to see more of the level
-     * @param outside   the gold the heroes carry and what the player knows
-     * @param onScene   called when a scene started, ended or waits on something else
+     * @param outside   what happens to the heroes, the gold they carry and what the player knows
      */
     constructor(
         seed: number,
-        private readonly onMoved: (id: number, face: number) => void,
-        private readonly onLeft: (id: number) => void,
-        private readonly onHurt: (id: number, hp: number) => void,
-        private readonly onFallen: (id: number) => void,
         private readonly opened: OpenedChests,
-        private readonly onLoot: (id: number, gold: number) => void,
-        private readonly onExitNear: () => void,
         private readonly explored: string | undefined,
-        private readonly onExplored: (explored: string) => void,
-        private readonly outside: LevelOutside,
-        private readonly onScene: () => void
+        private readonly outside: LevelOutside
     )
     {
         if (GOD_MODE)
@@ -967,7 +967,7 @@ export default class LevelScene
         else if (isThrown(piece.kind))
         {
             // the count of what's in hand changed
-            this.onLoot(id, 0)
+            this.outside.looted(id, 0)
         }
     }
 
@@ -1012,7 +1012,7 @@ export default class LevelScene
             if (chest)
             {
                 this.chests!.open(chest, performance.now() / 1000)
-                this.onLoot(this.focus!, 0)
+                this.outside.looted(this.focus!, 0)
             }
             else if (this.nearSwitch(this.focus!))
             {
@@ -1027,7 +1027,7 @@ export default class LevelScene
             }
             else if (this.nearExit(this.focus!))
             {
-                this.onLeft(this.focus!)
+                this.outside.left(this.focus!)
             }
         }
     }
@@ -1069,7 +1069,7 @@ export default class LevelScene
         hero.strikeAt = null
         meeple.facing = Math.atan2(stranger.position.x - spot.x, stranger.position.z - spot.z)
         stranger.facing = Math.atan2(spot.x - stranger.position.x, spot.z - stranger.position.z)
-        this.onMoved(id, hero.face)
+        this.outside.moved(id, hero.face)
 
         const world: SceneWorld = {
             gold: () => this.outside.gold(id),
@@ -1085,7 +1085,7 @@ export default class LevelScene
         this.controls.enabled = false
         // for the first bubble to be in the right place
         this.placeSceneCamera(meeple.position, stranger.position, script.left, stage.shot)
-        this.onScene()
+        this.outside.sceneChanged()
     }
 
     /**
@@ -1170,7 +1170,7 @@ export default class LevelScene
         if (!this.facts.has(fact))
         {
             this.facts.add(fact)
-            this.onFacts?.([...this.facts])
+            this.outside.factsChanged([...this.facts])
         }
     }
 
@@ -1185,7 +1185,7 @@ export default class LevelScene
             this.controls.enabled = true
             this.unplaced = true
         }
-        this.onScene()
+        this.outside.sceneChanged()
     }
 
     /**
@@ -1230,7 +1230,7 @@ export default class LevelScene
         if (ware === "healing")
         {
             hero.hp = hero.maxHp
-            this.onHurt(id, hero.hp)
+            this.outside.hpChanged(id, hero.hp)
         }
         else if (ware === "speed")
         {
@@ -1379,11 +1379,11 @@ export default class LevelScene
         {
             hero.steered = false
             meeple.walking = false
-            this.onMoved(id, hero.face)
+            this.outside.moved(id, hero.face)
         }
         else if (otherFace)
         {
-            this.onMoved(id, hero.face)
+            this.outside.moved(id, hero.face)
         }
     }
 
@@ -1564,7 +1564,7 @@ export default class LevelScene
         if (atExit !== this.atExit)
         {
             this.atExit = atExit
-            this.onExitNear()
+            this.outside.exitNearChanged()
         }
     }
 
@@ -1585,7 +1585,7 @@ export default class LevelScene
         }
         if (changed)
         {
-            this.onExplored(this.exploration!.encode())
+            this.outside.explored(this.exploration!.encode())
             this.findRooms()
         }
     }
@@ -1783,7 +1783,7 @@ export default class LevelScene
         hero.prey.x = x
         hero.prey.z = z
         this.unplaced = true
-        this.onMoved(this.focus!, face)
+        this.outside.moved(this.focus!, face)
     }
 
     private updateMonsters(time: number, delta: number): void
@@ -1820,7 +1820,7 @@ export default class LevelScene
             const dx = prey.x - position.x, dz = prey.z - position.z
             if ((dx !== 0 || dz !== 0) && this.moveHero(hero, dx, dz) && !hero.steered)
             {
-                this.onMoved(id, hero.face)
+                this.outside.moved(id, hero.face)
             }
             prey.x = position.x
             prey.z = position.z
@@ -1889,7 +1889,7 @@ export default class LevelScene
                 {
                     playCatch()
                 }
-                this.onLoot(id, 0)
+                this.outside.looted(id, 0)
             }
         }
         shotView!.update(shots, performance.now() / 1000)
@@ -1917,7 +1917,7 @@ export default class LevelScene
             const coins = taken.filter(({ potion, gear }) => !potion && !gear).length
             if (coins > 0)
             {
-                this.onLoot(id, coins * COIN_VALUE)
+                this.outside.looted(id, coins * COIN_VALUE)
             }
             // drunk at once like a bought one, which tells what it is
             for (const { potion, gear } of taken)
@@ -1959,11 +1959,11 @@ export default class LevelScene
             meeple.walking = false
             meeple.ready = meeple.leftReady = false
             hero.strikeAt = null
-            this.onFallen(id)
+            this.outside.fell(id)
         }
         else
         {
-            this.onHurt(id, hero.hp)
+            this.outside.hpChanged(id, hero.hp)
         }
     }
 

@@ -1188,9 +1188,8 @@ export default class GameView implements PadTarget
                     this.closeLevelMap()
                 }
             }
-            this.level = new LevelScene(
-                seed,
-                (id, face) => {
+            this.level = new LevelScene(seed, campaign.chests[job.target] ??= {}, campaign.explored[target], {
+                moved: (id, face) => {
                     const moved = this.campaign.jobs.find(j => j.heroId === id)
                     if (moved?.inside)
                     {
@@ -1198,23 +1197,21 @@ export default class GameView implements PadTarget
                         this.store.save(this.campaign)
                     }
                 },
-                id => this.leftLevel(id),
-                (id, hp) => {
+                left: id => this.leftLevel(id),
+                hpChanged: (id, hp) => {
                     this.campaign.jobs.find(j => j.heroId === id)!.hp = hp
                     this.changed()
                 },
-                id => this.fell(id),
-                campaign.chests[job.target] ??= {},
-                (id, gold) => {
+                fell: id => this.fell(id),
+                looted: (id, gold) => {
                     if (gold > 0)
                     {
                         carryGold(this.campaign, id, gold)
                     }
                     this.changed()
                 },
-                () => this.render(),
-                campaign.explored[target],
-                explored => {
+                exitNearChanged: () => this.render(),
+                explored: explored => {
                     if (this.levelTarget !== target)
                     {
                         // the level started anew, and this one is only around until the next one is shown
@@ -1228,58 +1225,56 @@ export default class GameView implements PadTarget
                         this.render()
                     }
                 },
-                {
-                    knows: concept => !!this.campaign.concepts?.includes(concept),
-                    learn: concept => {
-                        const concepts = this.campaign.concepts ??= []
-                        if (!concepts.includes(concept))
-                        {
-                            concepts.push(concept)
-                            this.store.save(this.campaign)
-                        }
-                    },
-                    monsterSkill: monsterSkill(campaignLevel(campaign.xp)),
-                    achieve: deed => {
-                        gainXp(this.campaign, deed)
-                        this.changed()
-                    },
-                    gold: id => this.campaign.jobs.find(j => j.heroId === id)?.gold ?? 0,
-                    pay: (id, gold) => {
-                        const paying = this.campaign.jobs.find(j => j.heroId === id)!
-                        paying.gold = (paying.gold ?? 0) - gold
-                        this.changed()
-                    },
-                    spendGear: (id, index) => {
-                        const hero = this.heroById(id)
-                        hero.currentGear = spendGear(hero.gear, index, currentGear(hero))
-                        this.changed()
-                    },
-                    // comes while the view gets rendered, which shows it anyway
-                    loseGear: (id, kind, count) => {
-                        loseGear(this.heroById(id), kind, count)
-                        this.store.save(this.campaign)
-                    },
-                    findGear: (id, gear) => {
-                        const hero = this.heroById(id)
-                        addGear(hero.gear, gear)
-                        this.report(hero.name + " found " + gearName(gear).replace(/^1 /, "a ").toLowerCase())
-                        this.changed()
-                    },
-                    pickGear: (id, index) => {
-                        this.heroById(id).currentGear = index
-                        this.changed()
-                    }
-                },
-                () => {
+                sceneChanged: () => {
                     this.showScene()
                     this.render()
+                },
+                factsChanged: facts => {
+                    (this.campaign.facts ??= {})[target] = facts
+                    this.store.save(this.campaign)
+                },
+                knows: concept => !!this.campaign.concepts?.includes(concept),
+                learn: concept => {
+                    const concepts = this.campaign.concepts ??= []
+                    if (!concepts.includes(concept))
+                    {
+                        concepts.push(concept)
+                        this.store.save(this.campaign)
+                    }
+                },
+                monsterSkill: monsterSkill(campaignLevel(campaign.xp)),
+                achieve: deed => {
+                    gainXp(this.campaign, deed)
+                    this.changed()
+                },
+                gold: id => this.campaign.jobs.find(j => j.heroId === id)?.gold ?? 0,
+                pay: (id, gold) => {
+                    const paying = this.campaign.jobs.find(j => j.heroId === id)!
+                    paying.gold = (paying.gold ?? 0) - gold
+                    this.changed()
+                },
+                spendGear: (id, index) => {
+                    const hero = this.heroById(id)
+                    hero.currentGear = spendGear(hero.gear, index, currentGear(hero))
+                    this.changed()
+                },
+                // comes while the view gets rendered, which shows it anyway
+                loseGear: (id, kind, count) => {
+                    loseGear(this.heroById(id), kind, count)
+                    this.store.save(this.campaign)
+                },
+                findGear: (id, gear) => {
+                    const hero = this.heroById(id)
+                    addGear(hero.gear, gear)
+                    this.report(hero.name + " found " + gearName(gear).replace(/^1 /, "a ").toLowerCase())
+                    this.changed()
+                },
+                pickGear: (id, index) => {
+                    this.heroById(id).currentGear = index
+                    this.changed()
                 }
-            )
+            })
             this.level.setFacts(campaign.facts?.[target] ?? [])
-            this.level.onFacts = facts => {
-                (this.campaign.facts ??= {})[target] = facts
-                this.store.save(this.campaign)
-            }
             this.levelTarget = job.target
             root.prepend(this.level.element)
         }
