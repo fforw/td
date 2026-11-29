@@ -115,9 +115,9 @@ dungeon (`DungeonStyle`).
 
 ## Metal
 
-- Metal reflects a drawn environment instead of the level: a spooky green
+- Metal reflects drawn surroundings instead of the level: a spooky green
   glow around the horizon, cut by dark wall segments
-  (`render/dungeonEnvironment.ts`).
+  (`render/metalReflection.ts`).
 - It goes on the metallic materials of our own models as they load, not
   on the whole scene, which would light the dark up.
 - The Kenney kits mark things as metal that are not, so their metalness

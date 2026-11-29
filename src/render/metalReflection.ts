@@ -83,24 +83,24 @@ const CROWD = 0.3
  */
 const SEED = 0x7d3a91
 
-let environment: Texture | null = null
+let reflection: Texture | null = null
 
 /**
- * Returns the environment map for metal in the dungeons, made on the first call
+ * Returns the map that metal in the dungeons reflects, made on the first call
  */
-export function dungeonEnvironment(): Texture
+export function metalReflection(): Texture
 {
-    if (!environment)
+    if (!reflection)
     {
-        const texture = new CanvasTexture(drawEnvironment())
+        const texture = new CanvasTexture(drawReflection())
         texture.mapping = EquirectangularReflectionMapping
         texture.colorSpace = SRGBColorSpace
-        environment = texture
+        reflection = texture
     }
-    return environment
+    return reflection
 }
 
-function drawEnvironment(): HTMLCanvasElement
+function drawReflection(): HTMLCanvasElement
 {
     const canvas = document.createElement("canvas")
     canvas.width = WIDTH
