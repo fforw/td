@@ -171,7 +171,7 @@ describe("ChestHoard", () => {
         assert.equal(pose.size, 0)
 
         coinPose(coin, chest, 10 + coin.delay + coin.flight / 3, pose)
-        assert.equal(pose.size, 1, "its bubble has grown")
+        assert.equal(pose.size, 1, "it keeps its size")
         assert(pose.y > 0)
         assert(Math.hypot(pose.x, pose.z) < Math.hypot(coin.x, coin.z))
 
@@ -179,6 +179,7 @@ describe("ChestHoard", () => {
         assert.closeTo(pose.x, coin.x, 1e-9)
         assert.closeTo(pose.z, coin.z, 1e-9)
         assert.closeTo(pose.y, HOVER_HEIGHT, 0.02, "floats, bobbing a little")
+        assert.equal(pose.size, 1)
     })
 
     it("goes to the hero who picked it up and gets there", () => {
@@ -200,7 +201,7 @@ describe("ChestHoard", () => {
 
         coinPose(coin, chest, LONG_AFTER + TAKE_TIME, pose, hero)
         assert.closeTo(pose.x, hero.x, 1e-9)
-        assert.closeTo(pose.size, 0, 1e-9)
+        assert.equal(pose.size, 1, "keeps its size")
         assert.include(chests.arrive(LONG_AFTER + TAKE_TIME), coin)
         assert.notInclude(chests.arrive(LONG_AFTER + TAKE_TIME * 2), coin, "only once")
     })

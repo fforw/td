@@ -98,11 +98,6 @@ const BOB_RATE = 2.2
 const SPIN_RATE = 0.8
 
 /**
- * Share of the way to the hero at which a coin starts to shrink away
- */
-const SHRINK_FROM = 0.7
-
-/**
  * Share of the rooms other than the first with a chest. There is at least one in any level with a room to spare.
  */
 const ROOMS_TAKEN = 0.15
@@ -248,7 +243,6 @@ export function coinPose(coin: Coin, chest: Chest, time: number, pose: CoinPose,
         pose.x += (hero.x - pose.x) * pull
         pose.z += (hero.z - pose.z) * pull
         pose.y += (TAKEN_HEIGHT - pose.y) * pull
-        pose.size *= share < SHRINK_FROM ? 1 : 1 - (share - SHRINK_FROM) / (1 - SHRINK_FROM)
     }
 }
 
@@ -259,8 +253,8 @@ function floatingPose({ id, x: landX, z: landZ, delay, flight, yaw }: Coin, { x,
     const share = Math.max(0, Math.min(1, since / flight))
     pose.x = x + (landX - x) * share
     pose.z = z + (landZ - z) * share
-    // grows as it comes out of the chest
-    pose.size = Math.min(1, share * 4)
+    // shows once it comes out of the chest
+    pose.size = share > 0 ? 1 : 0
     pose.spin = yaw + Math.max(0, since) * SPIN_RATE
     // eases in at the end, so the bob goes on from the flight without a jump
     const bob = BOB * Math.sin(Math.max(0, since - flight) * BOB_RATE + id) * share
