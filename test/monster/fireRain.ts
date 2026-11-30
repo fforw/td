@@ -51,6 +51,17 @@ describe("FIRE_PATTERNS", () => {
 })
 
 describe("FireRain", () => {
+
+    it("numbers the casts of all rains apart", () => {
+        const a = new FireRain(OPEN)
+        const b = new FireRain(OPEN)
+        const spot = [{ x: 0, z: 0, delay: 0 }]
+        a.cast(spot, 0, 0, 1)
+        b.cast(spot, 0, 0, 1)
+        a.cast(spot, 0, 0, 1)
+        const casts = [...a.drops, ...b.drops].map(({ cast }) => cast)
+        assert.equal(new Set(casts).size, 3)
+    })
     it("hurts only where and while it strikes", () => {
         const rain = new FireRain(OPEN)
         rain.cast([{ x: 0, z: 0, delay: 0.5 }], 0, 0, 2)

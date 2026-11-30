@@ -13,6 +13,7 @@ import CuboidPack, { BIG_CUBOID, mostCuboids } from "../monster/cuboids"
 import EyeCrowd from "../monster/EyeCrowd"
 import EyePack from "../monster/eyes"
 import type FireRain from "../monster/fireRain"
+import type { FireDrop } from "../monster/fireRain"
 import Monsters, { type MonsterFloor } from "../monster/monsters"
 import SigilCrowd from "../monster/SigilCrowd"
 import { SIGIL_RADIUS } from "../monster/sigils"
@@ -202,6 +203,14 @@ export default class LevelMonsters
     /**
      * Returns whether any of what monsters do glows
      */
+    /**
+     * Fire the wizards rain down
+     */
+    get wizardFire(): readonly FireDrop[]
+    {
+        return this.wizards.fire.drops
+    }
+
     glowing(): boolean
     {
         const { wizards } = this

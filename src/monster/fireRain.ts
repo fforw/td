@@ -8,6 +8,11 @@ import { FIRE_RADIUS, type FireSpot } from "./firePatterns"
 const FIRE_CLEARANCE = 0.5
 
 /**
+ * Number of cast() calls so far, of all fire rains, so their casts can be lit together
+ */
+let casts = 0
+
+/**
  * Fire that is to strike, strikes, or burns out
  */
 export interface FireDrop
@@ -20,7 +25,7 @@ export interface FireDrop
     age: number
     /** varies its flames, from 0 to 1 */
     random: number
-    /** number of the cast() it came with, which tells the drops of one line or pattern apart from the others */
+    /** number of the cast() it came with, which tells the drops of one line or pattern apart from the others, of any rain */
     cast: number
 }
 
@@ -48,11 +53,6 @@ export default class FireRain
 {
     readonly drops: FireDrop[] = []
 
-    /**
-     * Number of cast() calls so far
-     */
-    private casts = 0
-
     constructor(private readonly floor: FireFloor)
     {
     }
@@ -69,7 +69,7 @@ export default class FireRain
     cast(spots: readonly FireSpot[], x: number, z: number, damage: number): void
     {
         const { floor, drops } = this
-        const cast = this.casts++
+        const cast = casts++
         for (const spot of spots)
         {
             if (floor.wallDistance(spot.x, spot.z) >= FIRE_CLEARANCE * FIRE_RADIUS && floor.sees(x, z, spot.x, spot.z))

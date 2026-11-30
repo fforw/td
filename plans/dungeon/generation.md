@@ -105,7 +105,7 @@ dungeon (`DungeonStyle`).
 
 - Lights that move can't be baked, so lit materials add them in the
   shader on top of the field: the hero light and a few moving lights
-  for glowing balls and the lines of the fire room
+  for glowing balls, the lines of the fire room and the fire of wizards
   (`setMovingLights()`).
 - Each casts the distance to its walls in all directions on the CPU
   every frame, which the shader compares to the distance of a point for
@@ -114,7 +114,7 @@ dungeon (`DungeonStyle`).
 - There are only a few moving lights (`MOVING_LIGHTS`), as every lit
   point looks at all of them. The ones past that stay dark, so what
   sets them puts the important ones first: balls and their bursts, as
-  they are few and what the player does, then the fire lines.
+  they are few and what the player does, then fire.
 - They leave the rims alone, which only follow the field.
 
 ## Rims

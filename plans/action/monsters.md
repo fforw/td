@@ -235,6 +235,11 @@ them, so hazards and bosses can use it as well.
 - The flames are cartoon-like: a shader layers see-through circles that
   rise and go from large and red to small and yellow, and cuts out others
   that rise at varying speed and size.
+- Each cast lights what is around it while it burns, with one moving
+  light where it struck last (`render/fireLights.ts`, see
+  [Lights that move](../dungeon/generation.md#lights-that-move)). Casts
+  are numbered across all rains, so the fire room and the wizards share
+  the lights.
 - Red wizards pick a pattern at random and aim until the staff hits the
   floor (`STAFF_STOMP`). A blow before that stops the rain, after it
   nothing does.

@@ -1371,14 +1371,14 @@ export default class LevelScene
 
     /**
      * Sets the moving lights of the level for the frame: glowing balls and their bursts first, as there are only a few and
-     * they are what the player does, then the lines of the fire room
+     * they are what the player does, then the fire of the fire room and the wizards
      */
-    private moveLights({ shots, shotView, hazardFire, meshes }: LoadedLevel): void
+    private moveLights({ shots, shotView, hazardFire, horde, meshes }: LoadedLevel): void
     {
         const lights = this.movingLights
         lights.length = 0
         shotView.addLights(shots, lights)
-        addFireLights(hazardFire.drops, lights)
+        addFireLights([...hazardFire.drops, ...horde.wizardFire], lights)
         setMovingLights(meshes.field, meshes.segments, lights)
     }
 
