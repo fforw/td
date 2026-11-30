@@ -21,7 +21,8 @@ import { createFloorWalls, seesAcross, wallDistance } from "./map/dungeonWays"
 import { SIGIL_RADIUS } from "./monster/sigils"
 import { WIZARD } from "./monster/wizards"
 import { createLevelMeshes } from "./render/dungeonLevel"
-import { flickerHeroLight, flickerLights, moveHeroLight, updateLightField } from "./render/dungeonLighting"
+import { flickerHeroLight, flickerLights, moveHeroLight, type MovingLight, setMovingLights, updateLightField } from "./render/dungeonLighting"
+import { addFireLights } from "./render/fireLights"
 import GlowView from "./render/glowView"
 import { loadModels, pixelRatio } from "./render/scene3d"
 import FireRainCrowd from "./render/FireRainCrowd"
@@ -160,6 +161,7 @@ async function start(): Promise<void>
     })
 
     const lights = level.lighting!.lights
+    const fireLights: MovingLight[] = []
     const timer = new Timer()
     renderer.setAnimationLoop(time => {
         timer.update(time)
@@ -178,6 +180,9 @@ async function start(): Promise<void>
         flickerLights(field, lights, elapsed)
         moveHeroLight(field, segments, x, z)
         flickerHeroLight(field, elapsed)
+        fireLights.length = 0
+        addFireLights(rain.drops, fireLights)
+        setMovingLights(field, segments, fireLights)
         updateLightField(renderer, field)
         crowd.update(camera, elapsed)
         controls.update()
