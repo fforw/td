@@ -29,7 +29,7 @@ const LINE_DELAY = 0.4
 
 function drop(age: number): FireDrop
 {
-    return { x: 0, z: 0, radius: 0.1, damage: 1, age, random: 0 }
+    return { x: 0, z: 0, radius: 0.1, damage: 1, age, random: 0, cast: 0 }
 }
 
 /**

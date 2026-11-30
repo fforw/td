@@ -20,6 +20,8 @@ export interface FireDrop
     age: number
     /** varies its flames, from 0 to 1 */
     random: number
+    /** number of the cast() it came with, which tells the drops of one line or pattern apart from the others */
+    cast: number
 }
 
 /**
@@ -46,6 +48,11 @@ export default class FireRain
 {
     readonly drops: FireDrop[] = []
 
+    /**
+     * Number of cast() calls so far
+     */
+    private casts = 0
+
     constructor(private readonly floor: FireFloor)
     {
     }
@@ -62,6 +69,7 @@ export default class FireRain
     cast(spots: readonly FireSpot[], x: number, z: number, damage: number): void
     {
         const { floor, drops } = this
+        const cast = this.casts++
         for (const spot of spots)
         {
             if (floor.wallDistance(spot.x, spot.z) >= FIRE_CLEARANCE * FIRE_RADIUS && floor.sees(x, z, spot.x, spot.z))
@@ -72,7 +80,8 @@ export default class FireRain
                     radius: FIRE_RADIUS,
                     damage,
                     age: -FIRE_WARN - spot.delay,
-                    random: rng.next()
+                    random: rng.next(),
+                    cast
                 })
             }
         }
