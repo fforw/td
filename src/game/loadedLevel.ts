@@ -179,7 +179,7 @@ export default class LoadedLevel
             move: (shot, dx, dz) => moveOnFloor(world, floorWalls, shot, dx, dz),
             spaceOf: face => spaces.get(face) ?? -1
         })
-        this.shotView = new ShotView(field, segments)
+        this.shotView = new ShotView(field)
         scene.add(this.shotView.group)
 
         this.sound = this.createSound(seed)

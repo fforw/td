@@ -105,14 +105,16 @@ dungeon (`DungeonStyle`).
 
 - Lights that move can't be baked, so lit materials add them in the
   shader on top of the field: the hero light and a few moving lights
-  for glowing balls (`setMovingLights()`).
+  for glowing balls and the lines of the fire room
+  (`setMovingLights()`).
 - Each casts the distance to its walls in all directions on the CPU
   every frame, which the shader compares to the distance of a point for
   its shadow. The hero light looks to the sides for soft shadows, the
   moving lights are small and have hard ones, which are one look each.
 - There are only a few moving lights (`MOVING_LIGHTS`), as every lit
   point looks at all of them. The ones past that stay dark, so what
-  sets them puts the important ones first.
+  sets them puts the important ones first: balls and their bursts, as
+  they are few and what the player does, then the fire lines.
 - They leave the rims alone, which only follow the field.
 
 ## Rims
@@ -167,6 +169,9 @@ dungeon (`DungeonStyle`).
 - Lines of fire cross the ways between all its doors from wall to wall
   (`FireHazard`), one after the other, while a hero is in there or near a
   door. Doors and the switch are safe.
+- Each line lights the room while it burns, with one moving light that
+  follows the fire along it and fades with it (`render/fireLights.ts`).
+  One per strike would be far too many.
 - The switch is on the wall next to the door towards the exit, if
   possible on one the view sees. It stops the fire for good, as a fact of
   the level (`fireOff`).

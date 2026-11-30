@@ -12,9 +12,9 @@ import {
     Vector3
 } from "three"
 import { type Element, ELEMENT_COLORS, ELEMENTS } from "../game/gear"
-import Shots, { FALL_TIME, type Flash, FLASH_TIME, type Flying } from "../game/shots"
+import Shots, { FALL_TIME, FLASH_TIME } from "../game/shots"
 import { FIGURE_SCALE } from "../meeple/figureScale"
-import { type LightField, MOVING_LIGHTS, type MovingLight, setMovingLights } from "../render/dungeonLighting"
+import { type LightField, MOVING_LIGHTS, type MovingLight } from "../render/dungeonLighting"
 import { type GearParts, instancedGear } from "./gearModels"
 import { setGlowing } from "../render/glowView"
 
@@ -130,11 +130,7 @@ export default class ShotView
         x: 0, z: 0, height: FLY_HEIGHT, reach: 0, color: new Color()
     }))
 
-    /**
-     * @param field     light field the weapons are lit by, and the balls light
-     * @param segments  segment array of the level, for the shadows of the balls
-     */
-    constructor(private readonly field: LightField, private readonly segments: Float64Array)
+    constructor(field: LightField)
     {
         const weapon = (kind: "dagger" | "axe") => ({ ...instancedGear({ kind }, field, MOST), count: 0 })
         this.weapons = { dagger: weapon("dagger"), axe: weapon("axe") }
@@ -284,13 +280,16 @@ export default class ShotView
                 mesh.instanceColor.needsUpdate = true
             }
         }
-        this.light(flying, flashes)
     }
 
     /**
-     * Lets the bursts and the balls light what is around them, the bursts first, as they are brighter
+     * Adds the moving lights of the bursts and the balls, which light what is around them, the bursts first, as they are
+     * brighter. There are at most MOVING_LIGHTS of them, and they change with the next call.
+     *
+     * @param shots     shots of the level
+     * @param out       moving lights of the frame
      */
-    private light(flying: readonly Flying[], flashes: readonly Flash[]): void
+    addLights({ flying, flashes }: Shots, out: MovingLight[]): void
     {
         const { lights } = this
         let count = 0
@@ -323,6 +322,9 @@ export default class ShotView
             light.reach = BALL_REACH
             light.color.set(ELEMENT_COLORS[element].glow).multiplyScalar(BALL_LIGHT)
         }
-        setMovingLights(this.field, this.segments, lights.slice(0, count))
+        for (let i = 0; i < count; i++)
+        {
+            out.push(lights[i])
+        }
     }
 }

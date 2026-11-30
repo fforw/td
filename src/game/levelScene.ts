@@ -27,7 +27,17 @@ import { EffectVoices, loadEffect, playEffect } from "../sound/effects"
 import { loadFightSounds, playBlow, playHurt } from "../sound/fightSounds"
 import GlowView from "../render/glowView"
 import HeroMarks, { SLASH_OUTER, SLASH_WIDTH } from "../render/heroMarks"
-import { flickerHeroLight, flickerLights, heroBurn, hideHeroLight, moveHeroLight, updateLightField } from "../render/dungeonLighting"
+import {
+    flickerHeroLight,
+    flickerLights,
+    heroBurn,
+    hideHeroLight,
+    moveHeroLight,
+    type MovingLight,
+    setMovingLights,
+    updateLightField
+} from "../render/dungeonLighting"
+import { addFireLights } from "../render/fireLights"
 import { FACE_SIZE, loadModels, pixelRatio } from "../render/scene3d"
 import { type Chest, COIN_VALUE, type OpenedChests } from "../treasure/chests"
 import type PatchWorld from "../map/PatchWorld"
@@ -404,6 +414,8 @@ export default class LevelScene
     private focus: number | null = null
     /** where the view last saw that hero */
     private readonly focusAt = new Vector3()
+    /** moving lights of the frame, see moveLights() */
+    private readonly movingLights: MovingLight[] = []
     /** the camera has to get to the hero first */
     private unplaced = true
     /** what a controller does in the current frame, if it is in charge of the hero the view is with */
@@ -1358,6 +1370,19 @@ export default class LevelScene
     }
 
     /**
+     * Sets the moving lights of the level for the frame: glowing balls and their bursts first, as there are only a few and
+     * they are what the player does, then the lines of the fire room
+     */
+    private moveLights({ shots, shotView, hazardFire, meshes }: LoadedLevel): void
+    {
+        const lights = this.movingLights
+        lights.length = 0
+        shotView.addLights(shots, lights)
+        addFireLights(hazardFire.drops, lights)
+        setMovingLights(meshes.field, meshes.segments, lights)
+    }
+
+    /**
      * Moves what got thrown and shot on, before the monsters it killed burst, and has the heroes pick their weapons up again
      */
     private updateShots({ shots, horde, shotView }: LoadedLevel, delta: number): void
@@ -1613,6 +1638,7 @@ export default class LevelScene
                 this.updateSound(loaded)
                 const { meshes } = loaded
                 flickerLights(meshes.field, loaded.level.lighting!.lights, time)
+                this.moveLights(loaded)
                 updateLightField(this.renderer, meshes.field)
             }
             if (!this.playing)
