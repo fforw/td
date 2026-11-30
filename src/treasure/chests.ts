@@ -165,9 +165,8 @@ export interface Coin
     /** seconds after the opening of the chest it starts to fly, and how long for */
     delay: number
     flight: number
-    /** direction it faces, and how many half turns it does in the air */
+    /** direction it faces */
     yaw: number
-    turns: number
     /** when it got picked up, null if not yet */
     takenAt: number | null
     /** id of the hero who picked it up, null if nobody did */
@@ -193,8 +192,6 @@ export interface CoinPose
     /** height above the floor */
     y: number
     z: number
-    /** radians it turned forward, from standing up */
-    tumble: number
     /** radians it turned around the up axis */
     spin: number
     /** size, as a share of its own, for it and its bubble */
@@ -251,19 +248,17 @@ export function coinPose(coin: Coin, chest: Chest, time: number, pose: CoinPose,
         pose.x += (hero.x - pose.x) * pull
         pose.z += (hero.z - pose.z) * pull
         pose.y += (TAKEN_HEIGHT - pose.y) * pull
-        pose.spin += share * Math.PI
         pose.size *= share < SHRINK_FROM ? 1 : 1 - (share - SHRINK_FROM) / (1 - SHRINK_FROM)
     }
 }
 
 
-function floatingPose({ id, x: landX, z: landZ, delay, flight, yaw, turns }: Coin, { x, z, openedAt }: Chest, time: number, pose: CoinPose): void
+function floatingPose({ id, x: landX, z: landZ, delay, flight, yaw }: Coin, { x, z, openedAt }: Chest, time: number, pose: CoinPose): void
 {
     const since = time - (openedAt ?? time) - delay
     const share = Math.max(0, Math.min(1, since / flight))
     pose.x = x + (landX - x) * share
     pose.z = z + (landZ - z) * share
-    pose.tumble = (1 - share) * turns * Math.PI
     // grows as it comes out of the chest
     pose.size = Math.min(1, share * 4)
     pose.spin = yaw + Math.max(0, since) * SPIN_RATE
@@ -447,7 +442,6 @@ function spilled(spot: ChestSpot, id: number, delay: number, land: CoinLanding, 
         delay,
         flight: random.next(MIN_FLIGHT, MAX_FLIGHT),
         yaw: random.next(0, TAU),
-        turns: random.nextInt(2, 4) * 2,
         takenAt: null,
         takenBy: null,
         arrived: false

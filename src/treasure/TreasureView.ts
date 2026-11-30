@@ -45,7 +45,7 @@ const LID_OPEN = -Math.PI * 0.55
 const LID_OVERSHOOT = 2.5
 
 const dummy = new Object3D()
-const pose: CoinPose = { x: 0, y: 0, z: 0, tumble: 0, spin: 0, size: 0 }
+const pose: CoinPose = { x: 0, y: 0, z: 0, spin: 0, size: 0 }
 
 
 /**
@@ -188,7 +188,7 @@ export default class TreasureView
                 {
                     const kind = items.get(itemKey(coin))!
                     dummy.position.set(pose.x, pose.y, pose.z)
-                    dummy.rotation.set(pose.tumble, pose.spin, 0, "YXZ")
+                    dummy.rotation.set(0, pose.spin, 0)
                     dummy.scale.setScalar(kind.scale * pose.size)
                     dummy.updateMatrix()
                     for (const part of kind.parts)

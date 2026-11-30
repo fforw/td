@@ -165,7 +165,7 @@ describe("ChestHoard", () => {
         const [chest] = chests.chests
         const [coin] = chest.coins
         chests.open(chest, 10)
-        const pose: CoinPose = { x: 0, y: 0, z: 0, tumble: 0, spin: 0, size: 0 }
+        const pose: CoinPose = { x: 0, y: 0, z: 0, spin: 0, size: 0 }
 
         coinPose(coin, chest, 10, pose)
         assert.equal(pose.size, 0)
@@ -179,7 +179,6 @@ describe("ChestHoard", () => {
         assert.closeTo(pose.x, coin.x, 1e-9)
         assert.closeTo(pose.z, coin.z, 1e-9)
         assert.closeTo(pose.y, HOVER_HEIGHT, 0.02, "floats, bobbing a little")
-        assert.closeTo(pose.tumble, 0, 1e-9)
     })
 
     it("goes to the hero who picked it up and gets there", () => {
@@ -188,7 +187,7 @@ describe("ChestHoard", () => {
         const [chest] = chests.chests
         const [coin] = chest.coins
         chests.open(chest, 0)
-        const pose: CoinPose = { x: 0, y: 0, z: 0, tumble: 0, spin: 0, size: 0 }
+        const pose: CoinPose = { x: 0, y: 0, z: 0, spin: 0, size: 0 }
         const hero = { x: coin.x + COIN_REACH * 0.9, z: coin.z }
         assert.isAtLeast(chests.collect(hero.x, hero.z, LONG_AFTER, 7).length, 1)
         assert.equal(coin.takenBy, 7)
