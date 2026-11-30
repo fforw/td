@@ -28,7 +28,7 @@ export const RECALL_TIME = 1
 /**
  * Share of the weapons that hit a monster which stick in it, and only fall once it dies
  */
-export const STICK_CHANCE = 0.5
+export const STICK_CHANCE = 0.333
 
 /**
  * How far from a wall a weapon that hit it falls, in world units
