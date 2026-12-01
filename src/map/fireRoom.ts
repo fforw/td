@@ -406,18 +406,16 @@ export function findFireRoom(
     taken: ReadonlySet<number> = new Set()
 ): FireRoom | null
 {
-    const { mainPath } = findRoomRoles(rooms, corridors)
+    const { mainPath, entries, departures } = findRoomRoles(rooms, corridors)
     const found: FireRoom[] = []
     for (let i = 1; i < mainPath.length - 1; i++)
     {
         const room = mainPath[i]
-        const onwards = corridors.find(({ from, to }) => from === mainPath[i - 1] && to === room)
-        const back = corridors.find(({ from, to }) => from === room && to === mainPath[i + 1])
+        const onwards = entries[room]
+        const back = departures[mainPath[i + 1]]
         if (!taken.has(room) && onwards && back)
         {
-            const planned = planRoom(world, segments, room, new Set(rooms[room]),
-                [back.fromFace, back.faces[0] ?? back.toFace],
-                [onwards.toFace, onwards.faces[onwards.faces.length - 1] ?? onwards.fromFace])
+            const planned = planRoom(world, segments, room, new Set(rooms[room]), back, onwards)
             if (planned)
             {
                 found.push(planned)
