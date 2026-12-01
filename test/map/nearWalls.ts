@@ -200,12 +200,12 @@ describe("thinWallSpaces", () => {
 
     it("gets cut for the space behind a narrow strip of another one", () => {
 
-        // a pointed room pokes into another one with a zigzag wall, the hero stands beyond its tip and its far wall
+        // a narrow strip of another space lies between the hero and the walls in front, the first wall is that space's
         const dungeon = generateDungeon(4177009358, FACE_SIZE, DUNGEON_WIDTH, DUNGEON_HEIGHT)
         const world = new PatchWorld()
         const slots = dungeon.patches.map(patch => world.add(patch))
         const near = createNearWalls(world, dungeon)
-        for (const [x, z] of [[1.390, 3.928], [1.288, 3.329]])
+        for (const [x, z] of [[16.206, -3.381], [16.844, 0.056]])
         {
             const at = near.spaceAt(x, z)
             const hiding = thinWalls(world, slots).filter(h => {
