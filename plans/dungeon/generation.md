@@ -46,9 +46,16 @@ dungeon (`DungeonStyle`).
   close together for long corridors.
 - The other rooms then connect to what is closest, mostly by a face or
   two. That makes a tree, with a door at each end of a corridor.
-- Corridors can't cross each other, so they can fence in a room, in a
-  few percent of the levels. It then gets a corridor branching off the
-  one in its way.
+- Corridors can fork: a new one can start at a face of a corridor, not
+  just in a room, with a door there. Starting there costs a bit more
+  than its way (`FORK_COST`), so forks only come where they save that,
+  a few per level. Some are long corridors off a long one, most lead to
+  a room next to a corridor, by a door in its side. That breaks up
+  corridors that would else only connect two rooms.
+- Forks don't start at a short edge (`FORK_DOOR`). Irregular faces have
+  some, and a door there is too narrow to get through.
+- Corridors can't cross each other, so they can fence in a room. Forks
+  get it out.
 
 ## Growing rooms
 
@@ -63,7 +70,10 @@ dungeon (`DungeonStyle`).
 ## Roles
 
 - The rooms and corridors are a tree with the first room, the largest,
-  as its root (`map/dungeonRoles.ts`). It has the main exit.
+  as its root (`map/dungeonRoles.ts`). It has the main exit. With forks
+  the tree goes through corridor faces, so a room off a fork has the
+  room at the near end of that corridor as its parent, not the one it
+  leads to.
 - The main path is the longest way from there, and the entrance is at its
   far end, in the deepest room.
 - Some levels have a second exit on the branch furthest off the main

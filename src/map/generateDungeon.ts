@@ -151,7 +151,7 @@ export function generateDungeon(
     const regions = findRegions(world, slots)
     const faceTotal = patches.reduce((sum, patch) => sum + faceCount(patch), 0)
     const picked = pickRooms(regions, faceTotal * PICKED_FLOOR_SHARE).map(index => regions[index])
-    const corridors = findCorridors(world, picked, slots, Math.round(width * height * labyrinth))
+    const corridors = findCorridors(world, picked, slots, Math.round(width * height * labyrinth), size)
 
     // corridors come first, growing rooms would eat the way for them and leave nothing but doors between rooms
     const corridorFaces = corridors.flatMap(({ faces }) => faces)

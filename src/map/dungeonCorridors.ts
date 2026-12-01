@@ -1,6 +1,6 @@
 import { EdgeType } from "./geometry"
 import PatchWorld, { SLOT_SHIFT } from "./PatchWorld"
-import { faceOf } from "./QuadPatch"
+import { faceOf, next } from "./QuadPatch"
 import { FaceHeap } from "./route"
 
 /*
@@ -33,6 +33,18 @@ export interface Corridor
     toFace: number
 }
 
+
+/**
+ * What starting a corridor off another one costs on top of its way, as a multiple of the face size. Forks only win where they
+ * save that much over starting at a room.
+ */
+export const FORK_COST = 1
+
+/**
+ * Narrowest door a fork can start with, as a multiple of the face size. Edges are about half of it, but irregular faces have
+ * shorter ones, and a door on those is too narrow to get through.
+ */
+export const FORK_DOOR = 0.35
 
 /**
  * Returns the center of the given global face in map units
@@ -71,6 +83,11 @@ class CorridorSearch
      */
     private readonly expanded = new Map<number, number>()
 
+    /**
+     * Corridor faces that other corridors can fork off
+     */
+    private readonly forks = new Set<number>()
+
     private readonly centers = new Map<number, [number, number]>()
     private readonly heap = new FaceHeap()
 
@@ -79,12 +96,14 @@ class CorridorSearch
      * @param targets   indexes of the rooms to get to, removing one stops the search from going there
      * @param roomOf    room index by global face, also of corridor faces for the room they lead to
      * @param blocked   faces a corridor can't use, removeFaces() has to be called for new ones
+     * @param faceSize  size of the faces in map units
      */
     constructor(
         private readonly world: PatchWorld,
         private readonly targets: ReadonlySet<number>,
         private readonly roomOf: ReadonlyMap<number, number>,
-        private readonly blocked: ReadonlySet<number>
+        private readonly blocked: ReadonlySet<number>,
+        private readonly faceSize: number
     )
     {
     }
@@ -92,16 +111,29 @@ class CorridorSearch
 
     /**
      * Adds global faces to start from
+     *
+     * @param faces     global face ids
+     * @param cost      what starting there costs on top of the way
      */
-    addSources(faces: readonly number[]): void
+    addSources(faces: readonly number[], cost = 0): void
     {
         for (const face of faces)
         {
-            this.costs.set(face, 0)
+            this.costs.set(face, cost)
             this.parents.delete(face)
             this.expanded.delete(face)
-            this.heap.push(0, face)
+            this.heap.push(cost, face)
         }
+    }
+
+
+    /**
+     * Adds corridor faces to fork off, which costs FORK_COST on top of the way
+     */
+    addForks(faces: readonly number[]): void
+    {
+        this.addSources(faces, FORK_COST * this.faceSize)
+        faces.forEach(face => this.forks.add(face))
     }
 
 
@@ -183,10 +215,15 @@ class CorridorSearch
             expanded.set(face, cost)
 
             const [x, y] = this.center(face)
-            for (const next of this.neighbors(face))
+            const fork = this.forks.has(face)
+            for (let h = face * 4; h < face * 4 + 4; h++)
             {
+                const next = faceOf(this.world.twin(h))
                 const nextRoom = roomOf.get(next)
-                if (!blocked.has(next) && (nextRoom === undefined || targets.has(nextRoom)))
+                if (
+                    !blocked.has(next) && (nextRoom === undefined || targets.has(nextRoom)) &&
+                    (!fork || this.edgeLength(h) >= FORK_DOOR * this.faceSize)
+                )
                 {
                     const [nx, ny] = this.center(next)
                     const nextCost = cost + Math.hypot(nx - x, ny - y)
@@ -200,6 +237,16 @@ class CorridorSearch
             }
         }
         return null
+    }
+
+
+    private edgeLength(h: number): number
+    {
+        const { world } = this
+        const a = [0, 0, 0], b = [0, 0, 0]
+        world.position(h, a)
+        world.position(next(h), b)
+        return Math.hypot(b[0] - a[0], b[1] - a[1])
     }
 
 
@@ -289,6 +336,7 @@ export function spreadRooms(world: PatchWorld, rooms: readonly number[][], count
  * @param rooms     global face ids per room
  * @param slots     slots of the patches of the level
  * @param spread    number of rooms spread out over the level to connect first
+ * @param faceSize  size of the faces in map units
  *
  * @return corridors, one less than rooms
  */
@@ -296,7 +344,8 @@ export function findCorridors(
     world: PatchWorld,
     rooms: readonly number[][],
     slots: readonly number[],
-    spread: number
+    spread: number,
+    faceSize: number
 ): Corridor[]
 {
     const roomOf = new Map(rooms.flatMap((faces, room) => faces.map(face => [face, room] as const)))
@@ -322,14 +371,11 @@ export function findCorridors(
     const allRooms = rooms.map((_, room) => room)
     const connected = new Set<number>(spreadOut.slice(0, 1))
 
-    const connect = (group: readonly number[], branching: boolean) => {
+    const connect = (group: readonly number[]) => {
         const targets = new Set(group.filter(room => !connected.has(room)))
-        const search = new CorridorSearch(world, targets, roomOf, blocked)
+        const search = new CorridorSearch(world, targets, roomOf, blocked, faceSize)
         search.addSources([...connected].flatMap(room => rooms[room]))
-        if (branching)
-        {
-            search.addSources(corridors.flatMap(({ faces }) => faces))
-        }
+        search.addForks(corridors.flatMap(({ faces }) => faces))
 
         while (targets.size > 0)
         {
@@ -349,15 +395,11 @@ export function findCorridors(
 
             search.removeFaces(corridor.faces)
             search.addSources(rooms[corridor.to])
-            if (branching)
-            {
-                search.addSources(corridor.faces)
-            }
+            search.addForks(corridor.faces)
         }
     }
-    connect(spreadOut, false)
-    connect(allRooms, false)
-    connect(allRooms, true)
+    connect(spreadOut)
+    connect(allRooms)
     return corridors
 }
 

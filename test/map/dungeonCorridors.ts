@@ -71,7 +71,8 @@ describe("Corridors", () => {
             const { world, roomFaces, corridors } = level(seed)
             for (const { from, to, faces, fromFace, toFace } of corridors)
             {
-                assert(roomFaces[from].includes(fromFace))
+                // a fork starts at the corridor it branches off, which counts as the room that one leads to
+                assert(roomFaces[from].includes(fromFace) || corridors.some(other => other.to === from && other.faces.includes(fromFace)))
                 assert(roomFaces[to].includes(toFace))
 
                 const path = [fromFace, ...faces, toFace]
@@ -138,8 +139,9 @@ describe("Corridors", () => {
                     assert(world.edgeType(world.twin(h)) === world.edgeType(h))
                 }
             }
-            // a door has two half edges, both on faces of the level
-            assert(doors === corridors.length * 2 * 2, seed + ": " + doors)
+            // a door has two half edges, both on faces of the level, and a room right next to a fork only has one door
+            const expected = corridors.reduce((sum, { faces }) => sum + (faces.length > 0 ? 2 : 1) * 2, 0)
+            assert(doors === expected, seed + ": " + doors)
         }
     })
 
@@ -149,6 +151,7 @@ describe("Corridors", () => {
         {
             const { world, corridors } = level(seed)
             const floor = new Set(corridors.flatMap(({ faces }) => faces))
+            const forkDoors = new Set(corridors.map(({ fromFace, faces }) => fromFace + "," + faces[0]))
             for (const { faces } of corridors)
             {
                 faces.forEach((face, index) => {
@@ -162,7 +165,8 @@ describe("Corridors", () => {
                         }
                         else if (floor.has(other))
                         {
-                            assert(world.edgeType(h) === EdgeType.WALL.index)
+                            const fork = forkDoors.has(face + "," + other) || forkDoors.has(other + "," + face)
+                            assert(world.edgeType(h) === (fork ? EdgeType.DOOR : EdgeType.WALL).index)
                         }
                     }
                 })
@@ -211,8 +215,10 @@ describe("Corridors", () => {
 
         for (const seed of SEEDS)
         {
-            const { corridors } = level(seed)
-            assert(corridors.every(({ faces }) => faces.length > 0), String(seed))
+            const { roomFaces, corridors } = level(seed)
+            const inRooms = new Set(roomFaces.flat())
+            // only forks can lead right into a room next to them
+            assert(corridors.every(({ faces, fromFace }) => faces.length > 0 || !inRooms.has(fromFace)), String(seed))
         }
     })
 
@@ -236,7 +242,8 @@ describe("Corridors", () => {
                     }
                     else if (inRooms.has(other))
                     {
-                        assert(other === fromFace || other === toFace)
+                        const fork = corridors.some(branch => branch.fromFace === face && branch.toFace === other)
+                        assert(other === fromFace || other === toFace || fork)
                     }
                 }
             }
