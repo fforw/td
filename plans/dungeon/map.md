@@ -8,7 +8,8 @@
   there, run through the marching squares of the overworld map, with the
   face a raster point is in deciding for it. The closest face center
   would join floor that only touches at a corner, where the walls are
-  closed.
+  closed. The raster stays finer than a face also on a small sheet, so
+  a wall a single face thick doesn't drop out and show a way through.
 - Heroes visit the floor they can see within reach (`VISIT_REACH`)
   whenever they get to another face.
 - Unvisited faces are open floor or blocked, which look alike on a shade

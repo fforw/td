@@ -22,6 +22,12 @@ const ZOOM = 4
 const RASTER_PIXELS = 6
 
 /**
+ * Most distance of the raster points in faces. Walls between two spaces can be a single face, which a coarser raster of a
+ * small sheet would miss and draw a way through.
+ */
+const RASTER_FACES = 0.25
+
+/**
  * Faces of paper around what's known, and the fewest faces the sheet shows across
  */
 const MARGIN_FACES = 1.5
@@ -215,7 +221,7 @@ export default class LevelMap
                 const map = createManuscriptMap(
                     { faceType: (x, y) => regions.faceType(x / ZOOM, y / ZOOM) },
                     area,
-                    RASTER_PIXELS / scale,
+                    Math.min(RASTER_PIXELS / scale, RASTER_FACES * FACE_SIZE * ZOOM),
                     [],
                     this.seed
                 )
