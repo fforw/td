@@ -109,6 +109,18 @@
 - The floor shows the aim and the slash (`render/heroMarks.ts`), as items
   lie along the body and hardly show from above. The sword hits what is
   in that arc, when the blade comes down.
+- A dash is over too quickly to see where it went, so it leaves a bright
+  streak at the height of the body, with two thinner lines beside it,
+  and outlines of the hero along the way (`render/dashTrail.ts`). The
+  outlines only keep the edges facing the dash, as the shape of the
+  meeple cut out of itself moved back against it, which reads as motion
+  more than a whole copy of the hero would. The shape is the body, head
+  and hair as the camera sees them when the dash starts, drawn into a
+  mask once (`MeepleCrowd.posedParts()`), so it shows the hair style and
+  the side the hero turns to. The streak runs about where
+  the weight of the meeple is, thin against its height, so it reads as one
+  stroke. All of it stays until the dash is over, then fades, the oldest
+  outline first, so the trail goes from its end.
 - Walls hide those walking behind them, so meeples can have a
   silhouette: a dark shape with a light rim, showing only where something
   is in front of them (`MeepleCrowd.showSilhouettes()`). Heroes always

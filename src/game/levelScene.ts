@@ -27,6 +27,7 @@ import { EffectVoices, loadEffect, playEffect } from "../sound/effects"
 import { loadFightSounds, playBlow, playHurt } from "../sound/fightSounds"
 import GlowView from "../render/glowView"
 import HeroMarks, { SLASH_OUTER, SLASH_WIDTH } from "../render/heroMarks"
+import DashTrail from "../render/dashTrail"
 import {
     flickerHeroLight,
     flickerLights,
@@ -400,6 +401,7 @@ export default class LevelScene
     /** the hero the view is with was close enough to take an exit in the last frame */
     private atExit = false
     private readonly marks = new HeroMarks()
+    private readonly dashTrail: DashTrail
     /** the scene going on, null without one */
     private playing: Playing | null = null
     /** what scenes found out or decided, see setFacts() */
@@ -464,6 +466,7 @@ export default class LevelScene
         const renderer = new WebGLRenderer({ canvas })
         renderer.setPixelRatio(pixelRatio())
         renderer.toneMapping = ACESFilmicToneMapping
+        this.dashTrail = new DashTrail(renderer)
         this.renderer = renderer
 
         this.scene.background = new Color("#050508")
@@ -497,7 +500,7 @@ export default class LevelScene
     {
         const { scene, environment } = this
         const loaded = new LoadedLevel(level, seed, scene, this.camera, this.opened, this.explored, this.facts.has(FIRE_OFF), environment.monsterSkill)
-        scene.add(this.marks.group)
+        scene.add(this.marks.group, this.dashTrail.group)
         loaded.sound.setRunning(this.running)
         this.loaded = loaded
         this.setHeroes(this.heroes)
@@ -1130,6 +1133,7 @@ export default class LevelScene
         {
             const { position, facing } = focused.meeple
             this.marks.update(position.x, position.z, facing, aiming, time)
+            this.dashTrail.update(loaded.crowd, focused.meeple, focused.control.dashing, this.camera, time)
         }
         const atExit = this.focus !== null && this.nearExit(this.focus)
         if (atExit !== this.atExit)
