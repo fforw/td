@@ -6,7 +6,9 @@
   map over the paused level. It only opens outside of fights.
 - Its regions come from one boolean per face, whether a hero has been
   there, run through the marching squares of the overworld map, with the
-  closest face center deciding for a raster point.
+  face a raster point is in deciding for it. The closest face center
+  would join floor that only touches at a corner, where the walls are
+  closed.
 - Heroes visit the floor they can see within reach (`VISIT_REACH`)
   whenever they get to another face.
 - Unvisited faces are open floor or blocked, which look alike on a shade

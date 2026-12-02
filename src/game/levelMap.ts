@@ -93,7 +93,7 @@ export default class LevelMap
         const seen = (face: number) => exploration.has(face) || revealed
 
         // all faces go into the regions, the walls keep the floor from reaching into them
-        const centers: number[] = []
+        const corners: number[] = []
         const visited: boolean[] = []
         const isFloor: boolean[] = []
         const known: number[] = []
@@ -109,12 +109,13 @@ export default class LevelMap
                 let x = 0, y = 0
                 for (let h = local * 4; h < local * 4 + 4; h++)
                 {
-                    x += positions[vertex[h] * 3] / 4
-                    y += positions[vertex[h] * 3 + 1] / 4
+                    const px = positions[vertex[h] * 3], py = positions[vertex[h] * 3 + 1]
+                    corners.push(px, py)
+                    x += px / 4
+                    y += py / 4
                 }
                 const face = (slot << (SLOT_SHIFT - 2)) | local
                 const isVisited = knows(face)
-                centers.push(x, y)
                 visited.push(isVisited)
                 isFloor.push(floor.has(face))
                 if (isVisited)
@@ -210,7 +211,7 @@ export default class LevelMap
                 {
                     return
                 }
-                const regions = visitedRegions(centers, visited, isFloor)
+                const regions = visitedRegions(corners, visited, isFloor)
                 const map = createManuscriptMap(
                     { faceType: (x, y) => regions.faceType(x / ZOOM, y / ZOOM) },
                     area,

@@ -85,13 +85,36 @@ describe("Exploration", () => {
     it("draws visited faces as far as the faces around them", () => {
 
         // a row of a wall, a visited floor face and one nobody has been to
-        const regions = visitedRegions([0, 0, FACE_SIZE, 0, FACE_SIZE * 2, 0], [false, true, false], [false, true, true])
-        assert(regions.faceType(FACE_SIZE, 0) === VISITED_REGION)
-        assert(regions.faceType(FACE_SIZE * 0.6, 0) === VISITED_REGION)
-        assert(regions.faceType(FACE_SIZE * 0.4, 0) === BLOCKED_REGION)
-        assert(regions.faceType(FACE_SIZE * 1.6, 0) === OPEN_REGION)
+        const square = (x: number) => [x, 0, x + FACE_SIZE / 2, 0, x + FACE_SIZE / 2, FACE_SIZE / 2, x, FACE_SIZE / 2]
+        const regions = visitedRegions(
+            [...square(0), ...square(FACE_SIZE / 2), ...square(FACE_SIZE)],
+            [false, true, false],
+            [false, true, true]
+        )
+        assert(regions.faceType(FACE_SIZE * 0.75, FACE_SIZE / 4) === VISITED_REGION)
+        assert(regions.faceType(FACE_SIZE * 0.55, FACE_SIZE / 4) === VISITED_REGION)
+        assert(regions.faceType(FACE_SIZE * 0.45, FACE_SIZE / 4) === BLOCKED_REGION)
+        assert(regions.faceType(FACE_SIZE * 1.05, FACE_SIZE / 4) === OPEN_REGION)
         // nothing beyond the faces
-        assert(regions.faceType(FACE_SIZE, FACE_SIZE * 1.2) === BLOCKED_REGION)
+        assert(regions.faceType(FACE_SIZE * 0.75, FACE_SIZE * 0.6) === BLOCKED_REGION)
+    })
+
+    it("puts a point into the face it is in, not the one with the closest center", () => {
+
+        // visited floor on both sides of a narrow wall that is long enough for its center to be further off than theirs
+        const u = FACE_SIZE / 2
+        const regions = visitedRegions(
+            [
+                0, 0, u, 0, u, u, 0, u,
+                u, 0, 1.2 * u, 0, 1.2 * u, 3 * u, u, 3 * u,
+                1.2 * u, 0, 2.2 * u, 0, 2.2 * u, u, 1.2 * u, u
+            ],
+            [true, false, true],
+            [true, false, true]
+        )
+        assert(regions.faceType(1.1 * u, 0.1 * u) === BLOCKED_REGION)
+        assert(regions.faceType(0.9 * u, 0.1 * u) === VISITED_REGION)
+        assert(regions.faceType(1.3 * u, 0.1 * u) === VISITED_REGION)
     })
 })
 

@@ -120,15 +120,35 @@ export function inUnexplored<T extends { face: number }>(placed: readonly T[], e
 
 
 /**
- * Returns the region at a point of the map of a level for createManuscriptMap(), the one of the face with the closest center,
- * which is close enough to the shape of the faces once the map wobbles.
+ * Returns whether the point is inside of the quad with the given corners, by the number of its sides a ray along x crosses
+ */
+function inQuad(corners: readonly number[], index: number, x: number, y: number): boolean
+{
+    let inside = false
+    for (let i = 0, j = 3; i < 4; j = i++)
+    {
+        const xi = corners[index + i * 2], yi = corners[index + i * 2 + 1]
+        const xj = corners[index + j * 2], yj = corners[index + j * 2 + 1]
+        if ((yi > y) !== (yj > y) && x < xi + (y - yi) / (yj - yi) * (xj - xi))
+        {
+            inside = !inside
+        }
+    }
+    return inside
+}
+
+
+/**
+ * Returns the region at a point of the map of a level for createManuscriptMap(), the one of the face the point is in. The
+ * closest face center would do for most points, but it joins faces that only touch at a corner, which the walls of the
+ * level keep apart.
  *
- * @param centers   centers of all faces in map units, as x and y pairs
+ * @param corners   corners of all faces in map units, as four x and y pairs per face
  * @param visited   whether each of these faces has been visited
  * @param floor     whether each of these faces can be walked on
  */
 export function visitedRegions(
-    centers: readonly number[],
+    corners: readonly number[],
     visited: readonly boolean[],
     floor: readonly boolean[]
 ): { faceType(x: number, y: number): FaceType }
@@ -137,7 +157,13 @@ export function visitedRegions(
     const cellKey = (column: number, row: number) => column + "/" + row
     for (let i = 0; i < visited.length; i++)
     {
-        const key = cellKey(Math.floor(centers[i * 2] / FACE_SIZE), Math.floor(centers[i * 2 + 1] / FACE_SIZE))
+        let x = 0, y = 0
+        for (let c = 0; c < 8; c += 2)
+        {
+            x += corners[i * 8 + c] / 4
+            y += corners[i * 8 + c + 1] / 4
+        }
+        const key = cellKey(Math.floor(x / FACE_SIZE), Math.floor(y / FACE_SIZE))
         const cell = cells.get(key)
         if (cell)
         {
@@ -153,29 +179,22 @@ export function visitedRegions(
         {
             const column = Math.floor(x / FACE_SIZE)
             const row = Math.floor(y / FACE_SIZE)
-            // beyond the faces at the border of the level there is nothing
-            let shortest = FACE_SIZE
-            let closest = -1
+            // faces are smaller than a cell, so the one a point is in has its center in a cell next to the point
             for (let dy = -1; dy <= 1; dy++)
             {
                 for (let dx = -1; dx <= 1; dx++)
                 {
                     for (const i of cells.get(cellKey(column + dx, row + dy)) ?? [])
                     {
-                        const distance = Math.hypot(centers[i * 2] - x, centers[i * 2 + 1] - y)
-                        if (distance < shortest)
+                        if (inQuad(corners, i * 8, x, y))
                         {
-                            shortest = distance
-                            closest = i
+                            return floor[i] ? visited[i] ? VISITED_REGION : OPEN_REGION : BLOCKED_REGION
                         }
                     }
                 }
             }
-            if (closest < 0 || !floor[closest])
-            {
-                return BLOCKED_REGION
-            }
-            return visited[closest] ? VISITED_REGION : OPEN_REGION
+            // beyond the faces at the border of the level there is nothing
+            return BLOCKED_REGION
         }
     }
 }
