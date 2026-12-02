@@ -35,11 +35,11 @@ const HIT_VOLUME = 0.8
  */
 const MISS_SOUNDS = numbered("sword-miss", 10)
 const MISS_RATE = 1.15
-const MISS_VOLUME = 0.6
+const MISS_VOLUME = 0.7
 
 const HURT_SOUNDS = numbered("meeple-hurt", 7)
 const HURT_RATE = 1.12
-const HURT_VOLUME = 0.8
+const HURT_VOLUME = 1
 
 /**
  * Hit for the hero the player steers getting hurt instead of the ouch, so it stands out from the others getting hurt
@@ -52,14 +52,14 @@ const PLAYER_HURT_VOLUME = 0.7
  * squeak
  */
 const OUCH_RATE = 1.4
-const OUCH_VOLUME = 0.7
+const OUCH_VOLUME = 0.88
 
 /**
  * Cries of the big monsters that die with one, higher than recorded for a cartoony moan
  */
 const DEATH_SOUNDS = numbered("meeple-death", 2)
 const DEATH_RATE = 1.25
-const DEATH_VOLUME = 0.9
+const DEATH_VOLUME = 1.15
 
 /**
  * Recorded zips of constructs, with seconds into each where it is loudest, which goes with the construct passing through
@@ -70,7 +70,7 @@ const ZIP_SOUNDS: readonly HitSound[] = [
     { name: "construct-zip-02.mp3", impact: 0.17 },
     { name: "construct-zip-03.mp3", impact: 0.17 }
 ]
-const ZIP_VOLUME = 0.8
+const ZIP_VOLUME = 1.05
 
 /**
  * How far the rate of a variant strays either way, so that a sound repeating doesn't sound the same each time
