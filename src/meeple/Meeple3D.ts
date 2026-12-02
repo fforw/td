@@ -9,7 +9,7 @@ import {
     Group,
     InstancedBufferAttribute,
     InstancedMesh,
-    type Mesh,
+    Mesh,
     Matrix4,
     type Material,
     MeshBasicMaterial,
@@ -1026,6 +1026,33 @@ export default class MeepleCrowd
     stopActing(meeple: Meeple): void
     {
         this.itemStates[this.meeples.indexOf(meeple)].forEach(stopActing)
+    }
+
+    /**
+     * Returns copies of the body, head and hair of a meeple as the last update() posed them, in world space, which share
+     * their geometries with the crowd. They draw the shape of the meeple, e.g. for an outline of it.
+     *
+     * @param material  what to draw them with
+     */
+    posedParts(meeple: Meeple, material: Material): Mesh[]
+    {
+        const { meeples } = this
+        const i = meeples.indexOf(meeple)
+        const { hairStyle } = meeple.look
+        const hair = this.hair.get(hairStyle)
+        // hair instances are packed per style in the order of the meeples
+        const parts: [InstancedMesh, number][] = [[this.body, i], [this.head, i]]
+        if (hair)
+        {
+            parts.push([hair, meeples.slice(0, i).filter(({ look }) => look.hairStyle === hairStyle).length])
+        }
+        return parts.map(([mesh, index]) => {
+            const copy = new Mesh(mesh.geometry, material)
+            mesh.getMatrixAt(index, copy.matrix)
+            copy.matrix.premultiply(mesh.matrixWorld)
+            copy.matrixAutoUpdate = false
+            return copy
+        })
     }
 
     /**
