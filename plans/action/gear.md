@@ -37,10 +37,10 @@ before monsters get more dangerous in groups.
 
 ## Thrown weapons
 
-- A thrown weapon hits the first monster in its way. Half of the time it
-  falls to the monster's feet, the other half it sticks in it and falls
-  only once the monster dies, which makes killing it a way to get the
-  weapon back. One that a shield stops or that kills always falls.
+- A thrown weapon hits the first monster in its way. Mostly it falls to
+  the monster's feet, a third of the time it sticks in it and falls only
+  once the monster dies, which makes killing it a way to get the weapon
+  back. One that a shield stops or that kills always falls.
 - A weapon that hits nothing flies on until a wall stops it, or until it
   leaves the room or corridor it was thrown in, and then falls a little
   after. So a throw into a dark corridor doesn't lose it far away.

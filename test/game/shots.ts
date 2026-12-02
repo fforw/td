@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 
 import { GEAR_USES } from "../../src/game/gear"
-import Shots, { FALL_AFTER, FALL_TIME, RECALL_TIME, type ShotFloor, type ShotTargets } from "../../src/game/shots"
+import Shots, { FALL_AFTER, FALL_TIME, RECALL_TIME, STICK_CHANCE, type ShotFloor, type ShotTargets } from "../../src/game/shots"
 import type { Monster, Shot } from "../../src/monster/monsters"
 import { resetRandom } from "../../src/math/random"
 
@@ -98,7 +98,7 @@ describe("Shots", () => {
         assert.closeTo(shots.lying[0].z, GEAR_USES.dagger.range, 1e-9)
     })
 
-    it("has weapons that hit stick in the monster half of the time, until it dies", () => {
+    it("has weapons that hit stick in the monster some of the time, until it dies", () => {
         resetRandom(7)
         let stuck = 0
         for (let tries = 0; tries < 100; tries++)
@@ -117,8 +117,8 @@ describe("Shots", () => {
                 assert.strictEqual(shots.lying[0].x, 2)
             }
         }
-        assert.isAbove(stuck, 30)
-        assert.isBelow(stuck, 70)
+        assert.isAbove(stuck, STICK_CHANCE * 100 - 15)
+        assert.isBelow(stuck, STICK_CHANCE * 100 + 15)
     })
 
     it("never has a weapon stick in a shield or a monster it killed", () => {
